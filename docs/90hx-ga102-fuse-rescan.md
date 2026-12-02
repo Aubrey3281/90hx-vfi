@@ -212,8 +212,8 @@ arguments it scans every GA102 on the bus and skips other dies. Non-GA102 dumps 
 It draws, per unit
 (GPC / TPC / PES / ROP / FBP / FBIO / LTC / L2 slice / NVDEC / NVENC / DISPLAY / OFA / NVJPG / NVLink),
 a bar of enabled / disabled / defective lanes. A second table splits the FF band (0x0ED-0x205,
-spare rows included) and the IFF band (0x206-0x23F) into written / empty / keep-to-reserve rows,
-coloured green / blue / red; on the stock 90HX that is FF 96/180/5 of 281 and IFF 51/7/0 of 58.
+spare rows included) and the IFF band (0x206-0x23F) into written / empty / keep-to-reserve rows
+and draws the same stacked bar, coloured green / blue / red; on the stock 90HX that is FF 96/180/5 of 281 and IFF 51/7/0 of 58.
 `--full` adds the lane lists, raw registers and notes. `--sm` prints a card line, an SM line and
 a blank line per card, sorted by PCI slot. The
 maximum is arithmetic on the fuse array only; it ignores whether the board carries the memory chips,

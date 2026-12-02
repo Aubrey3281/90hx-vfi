@@ -368,10 +368,24 @@ class RowTableTest(unittest.TestCase):
         text = cap.format_chart(self.report, color=False)
         ff = next(line for line in text.splitlines()
                   if line.startswith("  FF "))
-        self.assertEqual(ff.split()[2:], ["96", "180", "5", "281"])
+        self.assertEqual(ff.split()[2:6], ["96", "180", "5", "281"])
         iff = next(line for line in text.splitlines()
                    if line.startswith("  IFF "))
-        self.assertEqual(iff.split()[2:], ["51", "7", "0", "58"])
+        self.assertEqual(iff.split()[2:6], ["51", "7", "0", "58"])
+
+    def test_row_bars(self):
+        import re
+        text = cap.format_chart(self.report, color=False)
+        ff = next(line for line in text.splitlines()
+                  if line.startswith("  FF "))
+        iff = next(line for line in text.splitlines()
+                   if line.startswith("  IFF "))
+        ff_bar = re.search(r"[█▓▒]+$", ff).group(0)
+        iff_bar = re.search(r"[█▓▒]+$", iff).group(0)
+        self.assertEqual(len(ff_bar), cap.BAR_WIDTH)
+        self.assertEqual(len(iff_bar), round(58 / 281 * cap.BAR_WIDTH))
+        self.assertEqual(set(ff_bar), {"█", "▓", "▒"})
+        self.assertEqual(set(iff_bar), {"█", "▓"})
 
     def test_table_colours(self):
         text = cap.format_chart(self.report, color=True)

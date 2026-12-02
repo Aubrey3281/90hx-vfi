@@ -361,14 +361,24 @@ def _segments(unit, width):
     """Bar widths for enabled / clearable / defective, proportional to lanes."""
     if unit["n_enabled"] is None:
         return None
-    total = unit["total"]
-    counts = [unit["n_enabled"], unit["max"] - unit["n_enabled"],
-              total - unit["max"]]
-    raw = [c / total * width for c in counts]
+    return _segments_from([unit["n_enabled"], unit["max"] - unit["n_enabled"],
+                           unit["total"] - unit["max"]], width)
+
+
+def _segments_from(counts, width):
+    raw = [c / sum(counts) * width for c in counts]
     base = [int(x) for x in raw]
     for i in sorted(range(3), key=lambda i: raw[i] - base[i],
                     reverse=True)[:width - sum(base)]:
         base[i] += 1
+    # A small but non-zero class must stay visible.
+    if width >= sum(1 for c in counts if c):
+        for i, c in enumerate(counts):
+            if c and not base[i]:
+                j = max(range(3), key=lambda k: base[k])
+                if base[j] > 1:
+                    base[j] -= 1
+                    base[i] += 1
     return base
 
 
@@ -446,17 +456,22 @@ def _fingerprint_lines(report):
 def _row_table_lines(report, color=True):
     areas = report["row_areas"]
     out = [f"  {'ROWS':<20}{'WRITTEN':>9}{'EMPTY':>7}{'KEEP':>6}{'TOTAL':>7}"]
+    scale = max((a["total"] for a in areas.values() if a), default=1)
     for key, label in (("ff", "FF  0x0ED-0x205"), ("iff", "IFF 0x206-0x23F")):
         area = areas.get(key)
         if not area:
             out.append(f"  {label:<20}{'?':>9}{'?':>7}{'?':>6}{'?':>7}")
             continue
         written, empty, keep = area["written"], area["empty"], area["keep"]
+        width = max(2, round(area["total"] / scale * BAR_WIDTH))
+        seg = _segments_from([written, empty, keep], width)
+        bar = "".join(_paint(GLYPH[part] * n, part, color)
+                      for n, part in zip(seg, ("enabled", "gain", "defective")))
         out.append(f"  {label:<20}"
                    f"{_paint(f'{written:>9}', 'enabled', color)}"
                    f"{_paint(f'{empty:>7}', 'gain', color)}"
                    f"{_paint(f'{keep:>6}', 'defective', color)}"
-                   f"{area['total']:>7}")
+                   f"{area['total']:>7}  {bar}")
     return out
 
 
