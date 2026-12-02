@@ -381,18 +381,10 @@ def _card_line(report):
     return f"{model} | {vendor}:{dev} | {bdf} | GPU {index}"
 
 
-def _short(value, width=16):
-    if not value:
-        return "-"
-    value = str(value)
-    return value if len(value) <= width else value[:width] + ".."
-
-
-def _fingerprint_line(report):
+def _fingerprint_lines(report):
     meta = report["metadata"]
-    return (f"pdi={_short(meta.get('pdi'))} "
-            f"rows_sha256={_short(meta.get('rows_sha256'))} "
-            f"rom_sha256={_short(meta.get('rom_sha256'))}")
+    return [f"{key} = {meta.get(key) or '-'}"
+            for key in ("pdi", "rows_sha256", "rom_sha256")]
 
 
 def _chart_body(report, color):
@@ -406,7 +398,8 @@ def _chart_body(report, color):
 def format_chart(report, source=None, color=True):
     out = _chart_body(report, color)
     out.append("")
-    out.append(_paint(_fingerprint_line(report), "unknown", color))
+    out.extend(_paint(line, "unknown", color)
+               for line in _fingerprint_lines(report))
     return "\n".join(out) + "\n"
 
 
@@ -453,7 +446,8 @@ def format_full(report, source=None, color=True):
                                      initial_indent="  note      : ",
                                      subsequent_indent="              "))
     out.append("")
-    out.append(_paint(_fingerprint_line(report), "unknown", color))
+    out.extend(_paint(line, "unknown", color)
+               for line in _fingerprint_lines(report))
     return "\n".join(out) + "\n"
 
 
@@ -467,7 +461,8 @@ def _scan(bdf, out):
     if bdf:
         cmd.append(bdf)
     cmd += ["-o", out]
-    return subprocess.run(cmd).returncode
+    # The dump summary is noise for a chart; errors still go to stderr.
+    return subprocess.run(cmd, stdout=subprocess.DEVNULL).returncode
 
 
 def _load(path):

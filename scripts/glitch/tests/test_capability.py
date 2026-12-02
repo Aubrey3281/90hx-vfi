@@ -207,10 +207,12 @@ class ChartTest(unittest.TestCase):
         self.assertNotIn("note", text)
         self.assertNotIn("dump", text)
 
-    def test_fingerprint_is_last_line(self):
+    def test_fingerprint_is_three_full_lines(self):
         lines = self._text().rstrip().splitlines()
-        self.assertTrue(lines[-1].startswith("pdi="))
-        self.assertIn("rows_sha256=", lines[-1])
+        self.assertEqual([line.split(" = ")[0] for line in lines[-3:]],
+                         ["pdi", "rows_sha256", "rom_sha256"])
+        self.assertTrue(all(" = " in line for line in lines[-3:]))
+        self.assertNotIn("..", "".join(lines[-3:]))
 
     def test_json_roundtrip(self):
         text = json.dumps(self.report)
@@ -270,6 +272,13 @@ class BoardNoteTest(unittest.TestCase):
 
 
 class CheckedInDumpTest(unittest.TestCase):
+    def test_reference_fingerprint_is_complete(self):
+        with open(ROOT / "artifacts/ga102_ref/suanlix_3080_a.json") as f:
+            text = cap.format_chart(cap.build_report(json.load(f)))
+        self.assertIn(
+            "rows_sha256 = 27cd1fe64ac30fc6136b8dc391c2f6a5"
+            "2034ccf65338ab61c607e86ddf63b806", text)
+
     def test_90hx_rescan(self):
         with open(RESCAN) as f:
             report = cap.build_report(json.load(f))
