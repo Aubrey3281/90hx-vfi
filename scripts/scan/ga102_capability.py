@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """GA102 fuse capability chart.
 
-Scans a card with ga102_row_dump.py (or reads an existing dump) and draws, per
-floorplan unit, how many lanes the fuse array marks defective, how many are
-fuse-disabled, and the fuse-level maximum.  The default output is a compact
-coloured bar chart; --full adds lanes, raw registers and notes.  Offline
-decode; the scan itself is read-only.
+Scans one or more cards with ga102_row_dump.py (or reads existing dumps) and
+draws, per floorplan unit, how many lanes the fuse array marks defective, how
+many are fuse-disabled, and the fuse-level maximum.  Without arguments every
+GA102 on the bus is scanned, sorted by PCI slot.  The default output is a
+compact coloured bar chart; --sm prints card/SM/blank blocks and --full adds
+lanes, raw registers and notes.  Offline decode; scanning is read-only.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -129,12 +132,19 @@ def ga102_topology(payload):
     return int(gpc) & 0x1F, int(tpc) & 0x1F
 
 
-def _require_ga102(payload):
+def _ga102_error(payload):
     gpc, tpc = ga102_topology(payload)
-    if (gpc, tpc) != (7, 6):
-        seen = "absent" if gpc is None else f"{gpc} GPC x {tpc} TPC"
-        sys.exit(f"refusing: die topology {seen} is not GA102 (7 GPC x 6 TPC); "
-                 f"this report decodes the GA102 fuse layout only")
+    if (gpc, tpc) == (7, 6):
+        return None
+    seen = "absent" if gpc is None else f"{gpc} GPC x {tpc} TPC"
+    return (f"die topology {seen} is not GA102 (7 GPC x 6 TPC); "
+            f"this report decodes the GA102 fuse layout only")
+
+
+def _require_ga102(payload):
+    err = _ga102_error(payload)
+    if err:
+        sys.exit(f"refusing: {err}")
 
 
 def _resolve(payload):
@@ -361,23 +371,24 @@ def _sm_unit(report):
             "gain": summary["sm_gain"]}
 
 
+def _row_line(unit, scale, color=True):
+    plain = (BAR_WIDTH if not unit["total"] else
+             max(2, round(unit["total"] / scale * BAR_WIDTH)))
+    bar = _bar(unit, scale, color)
+    pad = " " * (BAR_WIDTH - plain)
+    if unit["n_enabled"] is None:
+        current, max_, gain = "?", "?", "?"
+    else:
+        current = str(unit["n_enabled"])
+        max_ = str(unit["max"])
+        gain = _fmt_signed(unit["gain"])
+    return f"  {unit['name']:<9}{current:>4}  {bar}{pad} {max_:>4} {gain:>5}"
+
+
 def _chart_lines(report, color=True):
     rows = [_sm_unit(report)] + [_unit(report, n) for n in CHART_ORDER]
     scale = max((u["total"] for u in rows if u["total"]), default=1)
-    out = []
-    for unit in rows:
-        plain = (BAR_WIDTH if not unit["total"] else
-                 max(2, round(unit["total"] / scale * BAR_WIDTH)))
-        bar = _bar(unit, scale, color)
-        pad = " " * (BAR_WIDTH - plain)
-        if unit["n_enabled"] is None:
-            current, max_, gain = "?", "?", "?"
-        else:
-            current = str(unit["n_enabled"])
-            max_ = str(unit["max"])
-            gain = _fmt_signed(unit["gain"])
-        out.append(f"  {unit['name']:<9}{current:>4}  {bar}{pad} {max_:>4} {gain:>5}")
-    return out
+    return [_row_line(unit, scale, color) for unit in rows]
 
 
 def _legend(color=True):
@@ -478,6 +489,44 @@ def _unit(report, name):
     return next(u for u in report["units"] if u["name"] == name)
 
 
+def format_sm(report, color=True):
+    """Card line, SM line, blank: one block per card, sorted by slot."""
+    unit = _sm_unit(report)
+    return (f"{_card_line(report)}\n"
+            f"{_row_line(unit, max(unit['total'] or 1, 1), color)}\n")
+
+
+def _slot_key(report):
+    bdf = report["metadata"].get("bdf") or ""
+    m = re.match(r"^(?:([0-9a-fA-F]{4}):)?([0-9a-fA-F]{2}):"
+                 r"([0-9a-fA-F]{2})\.([0-7])$", bdf)
+    if not m:
+        return (0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF)
+    return (int(m.group(2), 16), int(m.group(3), 16),
+            int(m.group(4), 16), int(m.group(1) or 0, 16))
+
+
+def _dump_module():
+    if not DUMP_SCRIPT.exists():
+        sys.exit(f"missing dumper: {DUMP_SCRIPT}")
+    spec = importlib.util.spec_from_file_location("ga102_row_dump", DUMP_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _keep_path(base, bdf, multi):
+    if not base:
+        return None
+    tag = bdf.replace(":", "").replace(".", "")
+    if "{bdf}" in base:
+        return base.format(bdf=tag)
+    if not multi:
+        return base
+    path = Path(base)
+    return str(path.with_name(f"{path.stem}_{tag}{path.suffix}"))
+
+
 def _scan(bdf, out):
     """Run the read-only dumper; it prints its own progress and refuses unsafe cards."""
     cmd = [sys.executable, str(DUMP_SCRIPT)]
@@ -499,54 +548,99 @@ def _load(path):
     return payload
 
 
+def _jobs(args, ap):
+    if args.dump and args.bdf:
+        ap.error("give dump files or --bdf, not both")
+    if args.keep_dump and not args.full:
+        ap.error("--keep-dump needs --full; the compact chart keeps no JSON")
+    if args.dump:
+        return [("dump", path) for path in args.dump]
+    bdfs = args.bdf
+    if not bdfs:
+        mod = _dump_module()
+        targets = mod.find_targets(force=False) or mod.find_targets(force=True)
+        if not targets:
+            sys.exit("no GA102 found (7 GPC x 6 TPC); pass --bdf or a dump")
+        bdfs = [bdf for bdf, _dir, _boot in targets]
+    return [("scan", bdf) for bdf in bdfs]
+
+
+def _render(reports, args, color):
+    if args.json:
+        json.dump(reports[0][0] if len(reports) == 1 else
+                  [report for report, _src in reports],
+                  sys.stdout, indent=1)
+        sys.stdout.write("\n")
+        return
+    if args.sm:
+        for report, _src in reports:
+            print(format_sm(report, color))
+        return
+    fmt = format_full if args.full else format_chart
+    texts = [fmt(report, source=src, color=color) for report, src in reports]
+    sys.stdout.write("\n".join(texts))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("dump", nargs="?",
-                    help="existing ga102_row_dump.py JSON; omit to scan now")
-    ap.add_argument("--bdf", default=None,
-                    help="PCI BDF to scan (default: auto-find the GA102)")
+    ap.add_argument("dump", nargs="*",
+                    help="existing ga102_row_dump.py JSON file(s); omit to scan")
+    ap.add_argument("--bdf", action="append", default=None, metavar="BDF",
+                    help="PCI BDF to scan, repeatable (default: every GA102)")
     ap.add_argument("--keep-dump", default=None, metavar="PATH",
-                    help="keep the scan JSON at PATH (requires --full)")
+                    help="keep the scan JSON at PATH; {bdf} is expanded "
+                         "(requires --full)")
     ap.add_argument("--full", action="store_true",
                     help="add per-unit lanes, raw registers and notes")
+    ap.add_argument("--sm", action="store_true",
+                    help="card line, SM line and a blank line per card, "
+                         "sorted by PCI slot")
     ap.add_argument("--json", action="store_true",
                     help="print the report as JSON instead of text")
     ap.add_argument("--no-color", action="store_true",
                     help="disable ANSI colour (also when stdout is not a tty)")
     args = ap.parse_args(argv)
-    if args.keep_dump and not args.full:
-        ap.error("--keep-dump needs --full; the compact chart keeps no JSON")
+    jobs = _jobs(args, ap)
+    multi = len(jobs) > 1
+    color = (not args.no_color and sys.stdout.isatty()
+             and not os.environ.get("NO_COLOR"))
 
-    source = args.dump
-    if source:
-        payload = _load(source)
-        _require_ga102(payload)
-    else:
-        out = args.keep_dump
-        if not out:
-            fd, out = tempfile.mkstemp(prefix="ga102_scan_", suffix=".json")
-            os.close(fd)
-        rc = _scan(args.bdf, out)
-        if rc != 0 or not os.path.exists(out):
-            sys.exit("scan failed; see the messages above")
-        payload = _load(out)
-        _require_ga102(payload)
-        source = out if args.keep_dump else "live scan (dump discarded)"
-        if not args.keep_dump:
-            try:
-                os.unlink(out)
-            except OSError:
-                pass
+    reports, failed = [], 0
+    for kind, ref in jobs:
+        if kind == "dump":
+            payload, source = _load(ref), ref
+        else:
+            keep = _keep_path(args.keep_dump, ref, multi)
+            if keep:
+                out = keep
+            else:
+                fd, out = tempfile.mkstemp(prefix="ga102_scan_", suffix=".json")
+                os.close(fd)
+            rc = _scan(ref, out)
+            if rc != 0 or not os.path.exists(out):
+                print(f"scan failed: {ref}", file=sys.stderr)
+                failed = 1
+                continue
+            payload = _load(out)
+            source = keep if keep else "live scan (dump discarded)"
+            if not keep:
+                try:
+                    os.unlink(out)
+                except OSError:
+                    pass
+        err = _ga102_error(payload)
+        if err:
+            print(f"refusing ({ref}): {err}", file=sys.stderr)
+            failed = 1
+            continue
+        reports.append((build_report(payload), source))
 
-    report = build_report(payload)
-    if args.json:
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
-    else:
-        color = (not args.no_color and sys.stdout.isatty()
-                 and not os.environ.get("NO_COLOR"))
-        fmt = format_full if args.full else format_chart
-        sys.stdout.write(fmt(report, source=source, color=color))
+    reports.sort(key=lambda item: _slot_key(item[0]))
+    if not reports:
+        sys.exit(failed or 1)
+    _render(reports, args, color)
+    if failed:
+        sys.exit(1)
     return 0
 
 

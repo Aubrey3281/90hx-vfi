@@ -244,27 +244,76 @@ class FullTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(payload, f)
             path = f.name
+        out, err = io.StringIO(), io.StringIO()
         try:
-            with contextlib.redirect_stdout(io.StringIO()), \
-                    contextlib.redirect_stderr(io.StringIO()):
-                return cap.main([path])
+            with contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err):
+                try:
+                    code = cap.main([path])
+                except SystemExit as exc:
+                    code = exc.code
         finally:
             Path(path).unlink()
+        return code, out.getvalue(), err.getvalue()
 
     def test_main_refuses_non_ga102(self):
         payload = _dump(NAMED_90HX)
         payload["named"]["PTOP_NUM_GPCS"] = 6
         payload["named"]["PTOP_TPC_PER_GPC"] = 4
-        with self.assertRaises(SystemExit) as ctx:
-            self._run(payload)
-        self.assertIn("not GA102", str(ctx.exception.code))
+        code, _out, err = self._run(payload)
+        self.assertEqual(code, 1)
+        self.assertIn("not GA102", err)
 
     def test_main_refuses_missing_topology(self):
         payload = _dump(NAMED_90HX)
         del payload["named"]["PTOP_NUM_GPCS"]
-        with self.assertRaises(SystemExit) as ctx:
-            self._run(payload)
-        self.assertIn("absent", str(ctx.exception.code))
+        code, _out, err = self._run(payload)
+        self.assertEqual(code, 1)
+        self.assertIn("absent", err)
+
+    def test_sm_block(self):
+        import contextlib
+        import io
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(_dump(NAMED_90HX), f)
+            path = f.name
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cap.main([path, "--sm"])
+            self.assertEqual(rc, 0)
+            lines = buf.getvalue().splitlines()
+            self.assertTrue(lines[0].startswith("NVIDIA CMP 90HX"))
+            self.assertTrue(lines[1].startswith("  SM "))
+            self.assertEqual(lines[2], "")
+            self.assertEqual(len(lines), 3)
+        finally:
+            Path(path).unlink()
+
+    def test_sm_sorted_by_slot(self):
+        import contextlib
+        import io
+        paths = []
+        try:
+            for bdf, device in (("0000:05:00.0", "0x220d"),
+                                ("0000:01:00.0", "0x2206")):
+                payload = _dump(NAMED_90HX)
+                payload["metadata"]["bdf"] = bdf
+                payload["metadata"]["device"] = device
+                with tempfile.NamedTemporaryFile("w", suffix=".json",
+                                                 delete=False) as f:
+                    json.dump(payload, f)
+                    paths.append(f.name)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                cap.main(paths + ["--sm"])
+            lines = [line for line in buf.getvalue().splitlines()
+                     if line.startswith("NVIDIA")]
+            self.assertIn("0000:01:00.0", lines[0])
+            self.assertIn("0000:05:00.0", lines[1])
+        finally:
+            for path in paths:
+                Path(path).unlink()
 
     def test_keep_dump_requires_full(self):
         import contextlib

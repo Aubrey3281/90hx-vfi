@@ -132,33 +132,35 @@ class RestoreFuseRegsTest(unittest.TestCase):
 
 class FindTargetTest(unittest.TestCase):
     DEVICES = [
-        ("0000:00:02.0", "/sys/00", "0x030000", 0xB7 << 24),   # display GA102
-        ("0000:00:03.0", "/sys/03", "0x0b400000", 0xB7 << 24),  # audio class
-        ("0000:00:04.0", "/sys/04", "0x030000", 0x17 << 24),   # GA100
+        ("0000:00:02.0", "/sys/02", "0x030000", (0xB7 << 24, 7, 6)),  # GA102
+        ("0000:00:03.0", "/sys/03", "0x0b400000", (0xB7 << 24, 7, 6)),  # audio class
+        ("0000:00:04.0", "/sys/04", "0x030000", (0x17 << 24, 8, 6)),   # GA100
+        ("0000:00:05.0", "/sys/05", "0x030000", (0xB7 << 24, 6, 4)),   # GA104
+        ("0000:00:06.0", "/sys/06", "0x030000", (0xB7 << 24, 7, 6)),   # second GA102
     ]
 
     def setUp(self):
         self.calls = []
         self.devices = list(self.DEVICES)
         self._pci = dump.pci_devices
-        self._boot = dump.probe_boot0
+        self._probe = dump.probe_card
         dump.pci_devices = self._fake_pci_devices
-        dump.probe_boot0 = self._fake_probe_boot0
+        dump.probe_card = self._fake_probe_card
 
     def tearDown(self):
         dump.pci_devices = self._pci
-        dump.probe_boot0 = self._boot
+        dump.probe_card = self._probe
 
     def _fake_pci_devices(self, display_only=True):
         self.calls.append(display_only)
-        for bdf, d, cls, _boot in self.devices:
+        for bdf, d, cls, _probe in self.devices:
             if not display_only or cls.startswith("0x03"):
                 yield bdf, d
 
-    def _fake_probe_boot0(self, bdf, sysdir):
-        for known, _d, _cls, boot in self.devices:
+    def _fake_probe_card(self, bdf, sysdir):
+        for known, _d, _cls, probe in self.devices:
             if known == bdf:
-                return boot
+                return probe
         return None
 
     def test_display_class_only_by_default(self):
@@ -172,16 +174,21 @@ class FindTargetTest(unittest.TestCase):
         self.assertEqual(bdf, "0000:00:02.0")
         self.assertEqual(self.calls, [False])
 
-    def test_force_still_requires_ga102_arch(self):
+    def test_force_still_requires_ga102_topology(self):
         self.devices = self.DEVICES[2:3]
         bdf, _d, _boot = dump.find_target(force=True)
         self.assertIsNone(bdf)
         self.assertEqual(self.calls, [False])
 
-    def test_force_finds_non_display_ga102_when_alone(self):
-        self.devices = self.DEVICES[1:2]
-        bdf, _d, _boot = dump.find_target(force=True)
-        self.assertEqual(bdf, "0000:00:03.0")
+    def test_auto_find_skips_non_ga102_dies(self):
+        self.devices = [self.DEVICES[3], self.DEVICES[4]]
+        bdf, _d, _boot = dump.find_target()
+        self.assertEqual(bdf, "0000:00:06.0")
+
+    def test_find_targets_returns_every_ga102(self):
+        self.devices = [self.DEVICES[0], self.DEVICES[3], self.DEVICES[4]]
+        found = [bdf for bdf, _d, _boot in dump.find_targets()]
+        self.assertEqual(found, ["0000:00:02.0", "0000:00:06.0"])
 
 
 class CardFingerprintTest(unittest.TestCase):

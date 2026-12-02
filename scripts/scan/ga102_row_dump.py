@@ -237,8 +237,12 @@ def pci_devices(display_only=True):
             yield bdf, d
 
 
-def probe_boot0(bdf, sysdir):
-    """Read PMC_BOOT_0 from BAR0 without keeping the mapping."""
+PTOP_GPC = 0x00022430
+PTOP_TPC_PER_GPC = 0x00022434
+
+
+def probe_card(bdf, sysdir):
+    """(PMC_BOOT_0, GPC count, TPC per GPC) from BAR0 in one mapping."""
     try:
         fd = os.open(os.path.join(sysdir, "resource0"), os.O_RDONLY | os.O_SYNC)
     except OSError:
@@ -246,7 +250,9 @@ def probe_boot0(bdf, sysdir):
     try:
         mm = mmap.mmap(fd, 0x1000000, mmap.MAP_SHARED, mmap.PROT_READ)
         try:
-            return struct.unpack_from("<I", mm, 0)[0]
+            return (struct.unpack_from("<I", mm, 0)[0],
+                    struct.unpack_from("<I", mm, PTOP_GPC)[0],
+                    struct.unpack_from("<I", mm, PTOP_TPC_PER_GPC)[0])
         finally:
             mm.close()
     except OSError:
@@ -255,20 +261,37 @@ def probe_boot0(bdf, sysdir):
         os.close(fd)
 
 
-def find_target(force=False):
-    """Auto-find the GA102: PMC_BOOT_0 arch must match GA102_ARCH.
+def probe_boot0(bdf, sysdir):
+    probe = probe_card(bdf, sysdir)
+    return None if probe is None else probe[0]
+
+
+def _ga102_probe(probe):
+    return (probe[1] & 0x1F, probe[2] & 0x1F) == (GA102_GPCS, GA102_TPC_PER_GPC)
+
+
+def find_targets(force=False):
+    """Every GA102 on the bus: GA10x arch plus 7 GPC x 6 TPC topology.
 
     force lifts the display-class filter so a card that lost its class code is
-    still considered; the PMC_BOOT_0 family check always applies.
+    still considered; the arch and topology checks always apply.
     """
+    found = []
     for bdf, d in pci_devices(display_only=not force):
-        v = probe_boot0(bdf, d)
-        if v is None:
+        probe = probe_card(bdf, d)
+        if probe is None:
             continue
-        arch = (v >> 24) & 0xFF
-        if arch == GA102_ARCH:
-            return bdf, d, v
-    return None, None, None
+        if not force and (probe[0] >> 24) & 0xFF != GA102_ARCH:
+            continue
+        if _ga102_probe(probe):
+            found.append((bdf, d, probe[0]))
+    return found
+
+
+def find_target(force=False):
+    """First GA102 on the bus, or (None, None, None)."""
+    targets = find_targets(force)
+    return targets[0] if targets else (None, None, None)
 
 
 def topology(named):
@@ -343,7 +366,8 @@ def main():
         sysdir = f"/sys/bus/pci/devices/{args.bdf}"
         if not os.path.isdir(sysdir):
             sys.exit(f"no such device: {args.bdf}")
-        boot0 = probe_boot0(args.bdf, sysdir)
+        probe = probe_card(args.bdf, sysdir)
+        boot0 = probe[0] if probe else None
     else:
         args.bdf, sysdir, boot0 = find_target(args.force)
         if not args.bdf:
