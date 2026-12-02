@@ -192,7 +192,7 @@ Register restore in `ff_burn_probe.py`: `FUSECTRL` is written back only when IDL
 
 - Sub-unit rows first, GPC last: if the window fails midway the state is "sub-units nominally enabled, GPC still off", not "GPC on, all TPC off".
 - Read back with `CMD_READ` immediately after each row; on mismatch stop (write the correct value with a higher row number in the next window).
-- Row budget: stage 1 uses 8 rows, stages 2/3 use 1 each; 185 spare rows exist, the encoder requires 5 spare rows before IFF, leaving about 175 usable.
+- Row budget: stage 1 uses 8 rows, stages 2/3 use 1 each; 185 spare rows exist (0x14D-0x205), and the encoder requires 5 spare rows before IFF, leaving 180 usable (last writable row 0x200, with 0x201-0x205 kept free).
 - All changes are reversible: FF is whole-block later-write-wins, so writing the old value back restores it. Only OTP is irreversible; this plan touches no OTP bit.
 
 ## 6. Best / worst
