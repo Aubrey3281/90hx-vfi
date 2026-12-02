@@ -455,23 +455,25 @@ def _fingerprint_lines(report):
 
 def _row_table_lines(report, color=True):
     areas = report["row_areas"]
-    out = [f"  {'ROWS':<20}{'WRITTEN':>9}{'EMPTY':>7}{'KEEP':>6}{'TOTAL':>7}"]
+    out = [f"  {'ROWS':<6}{'':<{BAR_WIDTH}} {'WRITTEN':>8} {'EMPTY':>6} "
+           f"{'KEEP':>5} {'TOTAL':>6}"]
     scale = max((a["total"] for a in areas.values() if a), default=1)
-    for key, label in (("ff", "FF  0x0ED-0x205"), ("iff", "IFF 0x206-0x23F")):
+    for key, label in (("ff", "FF"), ("iff", "IFF")):
         area = areas.get(key)
         if not area:
-            out.append(f"  {label:<20}{'?':>9}{'?':>7}{'?':>6}{'?':>7}")
+            out.append(f"  {label:<6}{'':<{BAR_WIDTH}} {'?':>8} {'?':>6} "
+                       f"{'?':>5} {'?':>6}")
             continue
         written, empty, keep = area["written"], area["empty"], area["keep"]
         width = max(2, round(area["total"] / scale * BAR_WIDTH))
         seg = _segments_from([written, empty, keep], width)
         bar = "".join(_paint(GLYPH[part] * n, part, color)
                       for n, part in zip(seg, ("enabled", "gain", "defective")))
-        out.append(f"  {label:<20}"
-                   f"{_paint(f'{written:>9}', 'enabled', color)}"
-                   f"{_paint(f'{empty:>7}', 'gain', color)}"
-                   f"{_paint(f'{keep:>6}', 'defective', color)}"
-                   f"{area['total']:>7}  {bar}")
+        out.append(f"  {label:<6}{bar}{' ' * (BAR_WIDTH - width)} "
+                   f"{_paint(f'{written:>8}', 'enabled', color)}"
+                   f" {_paint(f'{empty:>6}', 'gain', color)}"
+                   f" {_paint(f'{keep:>5}', 'defective', color)}"
+                   f" {area['total']:>6}")
     return out
 
 

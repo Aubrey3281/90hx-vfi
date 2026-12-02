@@ -380,8 +380,8 @@ class RowTableTest(unittest.TestCase):
                   if line.startswith("  FF "))
         iff = next(line for line in text.splitlines()
                    if line.startswith("  IFF "))
-        ff_bar = re.search(r"[█▓▒]+$", ff).group(0)
-        iff_bar = re.search(r"[█▓▒]+$", iff).group(0)
+        ff_bar = re.search(r"[█▓▒]+", ff).group(0)
+        iff_bar = re.search(r"[█▓▒]+", iff).group(0)
         self.assertEqual(len(ff_bar), cap.BAR_WIDTH)
         self.assertEqual(len(iff_bar), round(58 / 281 * cap.BAR_WIDTH))
         self.assertEqual(set(ff_bar), {"█", "▓", "▒"})
@@ -389,9 +389,10 @@ class RowTableTest(unittest.TestCase):
 
     def test_table_colours(self):
         text = cap.format_chart(self.report, color=True)
-        self.assertIn(f"\x1b[38;5;{cap.PAINT['enabled']}m       96", text)
-        self.assertIn(f"\x1b[38;5;{cap.PAINT['gain']}m    180", text)
-        self.assertIn(f"\x1b[38;5;{cap.PAINT['defective']}m     5", text)
+        self.assertIn(
+            f"\x1b[38;5;{cap.PAINT['enabled']}m{96:>8}", text)
+        self.assertIn(f"\x1b[38;5;{cap.PAINT['gain']}m{180:>6}", text)
+        self.assertIn(f"\x1b[38;5;{cap.PAINT['defective']}m{5:>5}", text)
 
     def test_missing_rows_are_unknown(self):
         payload = _dump(NAMED_90HX)
