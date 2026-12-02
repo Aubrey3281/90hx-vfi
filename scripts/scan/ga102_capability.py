@@ -381,8 +381,8 @@ def _chart_lines(report, color=True):
 
 
 def _legend(color=True):
-    items = (("enabled", "enabled"), ("gain", "clearable via FF"),
-             ("defective", "defective / OTP"), ("unknown", "unknown"))
+    items = (("enabled", "enabled"), ("gain", "disabled"),
+             ("defective", "defective"), ("unknown", "unknown"))
     return "  " + "   ".join(
         f"{_paint(GLYPH[key], key, color)} {label}" for key, label in items)
 
