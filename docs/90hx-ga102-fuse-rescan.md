@@ -206,7 +206,9 @@ Register restore in `ff_burn_probe.py`: `FUSECTRL` is written back only when IDL
 
 ## 6.1 Per-card capability report
 
-`scripts/scan/ga102_capability.py` decodes a dump from §3 or scans now and draws, per unit
+`scripts/scan/ga102_capability.py` decodes a dump from §3 or scans now; non-GA102 dies are
+refused (PTOP must report 7 GPC x 6 TPC) so a GA104/GA106 card cannot produce a GA102-shaped
+report. It draws, per unit
 (GPC / TPC / PES / ROP / FBP / FBIO / LTC / L2 slice / NVDEC / NVENC / DISPLAY / OFA / NVJPG / NVLink),
 a bar of enabled / clearable / defective lanes; `--full` adds the lane lists, raw registers and
 notes. The

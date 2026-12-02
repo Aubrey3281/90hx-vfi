@@ -24,6 +24,9 @@ cap = _load("ga102_capability", "scripts/scan/ga102_capability.py")
 
 
 def _dump(named, rows=True, shadows=None, regs=None, mode="CMD_READ only"):
+    named = dict(named)
+    named.setdefault("PTOP_NUM_GPCS", 7)
+    named.setdefault("PTOP_TPC_PER_GPC", 6)
     payload = {"metadata": {"vendor": "0x10de", "device": "0x220d",
                             "rows": 768, "mode": mode},
                "named": named}
@@ -234,6 +237,34 @@ class FullTest(unittest.TestCase):
     def test_full_shows_dump_path(self):
         text = cap.format_full(self.report, source="rows.json", color=False)
         self.assertIn("dump    : rows.json", text)
+
+    def _run(self, payload):
+        import contextlib
+        import io
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(payload, f)
+            path = f.name
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                return cap.main([path])
+        finally:
+            Path(path).unlink()
+
+    def test_main_refuses_non_ga102(self):
+        payload = _dump(NAMED_90HX)
+        payload["named"]["PTOP_NUM_GPCS"] = 6
+        payload["named"]["PTOP_TPC_PER_GPC"] = 4
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(payload)
+        self.assertIn("not GA102", str(ctx.exception.code))
+
+    def test_main_refuses_missing_topology(self):
+        payload = _dump(NAMED_90HX)
+        del payload["named"]["PTOP_NUM_GPCS"]
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(payload)
+        self.assertIn("absent", str(ctx.exception.code))
 
     def test_keep_dump_requires_full(self):
         import contextlib

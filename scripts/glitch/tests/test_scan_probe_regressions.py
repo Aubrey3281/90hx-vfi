@@ -231,3 +231,16 @@ class NamedTableTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DumpTopologyTest(unittest.TestCase):
+    def test_ga102(self):
+        self.assertEqual(dump.topology({"PTOP_NUM_GPCS": 7,
+                                        "PTOP_TPC_PER_GPC": 6}), (7, 6))
+
+    def test_masks_low_bits(self):
+        self.assertEqual(dump.topology({"PTOP_NUM_GPCS": 0x107,
+                                        "PTOP_TPC_PER_GPC": 0x6}), (7, 6))
+
+    def test_unreadable(self):
+        self.assertEqual(dump.topology({}), (None, None))

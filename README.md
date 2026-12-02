@@ -20,7 +20,7 @@ scripts/
   glitch/dl_probe.py      root port DLActive observation (hold / k / m)
   glitch/open_drain_check.py DLActive acceptance during 1V8 droop (needs a multimeter)
   glitch/pex_check.py     PEX_DVDD (GP5) static injection check
-  scan/ga102_row_dump.py  read-only fuse dump of any GA102 (768 rows + 72 shadow + full fuse window + gate/PLM/topology)
+  scan/ga102_row_dump.py  read-only fuse dump of a GA102; other GA10x dies are refused by PTOP topology (768 rows + 72 shadow + full fuse window + gate/PLM/topology)
   scan/ga102_capability.py human-readable defective / disabled / fuse-max report, per unit and whole card
   fuse/ga102_fuse_map.py  parse dev_fuse.h → register/PLM/alias table (offline)
   probe/ff_burn_probe.py  ⚠ the only script that writes fuses: single-row write probe (FUSEWDATA / row 0x14D)

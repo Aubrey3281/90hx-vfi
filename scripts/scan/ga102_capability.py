@@ -114,6 +114,29 @@ UNITS = (
 )
 
 
+def ga102_topology(payload):
+    """(GPC count, TPC per GPC) from the dump; (None, None) when absent."""
+    named = payload.get("named") or {}
+    shadows = payload.get("shadows") or {}
+    gpc = named.get("PTOP_NUM_GPCS")
+    tpc = named.get("PTOP_TPC_PER_GPC")
+    if gpc is None:
+        gpc = shadows.get("NV_FUSE_PTOP_NUM_GPCS")
+    if tpc is None:
+        tpc = shadows.get("NV_FUSE_PTOP_TPC_PER_GPC")
+    if gpc is None or tpc is None:
+        return None, None
+    return int(gpc) & 0x1F, int(tpc) & 0x1F
+
+
+def _require_ga102(payload):
+    gpc, tpc = ga102_topology(payload)
+    if (gpc, tpc) != (7, 6):
+        seen = "absent" if gpc is None else f"{gpc} GPC x {tpc} TPC"
+        sys.exit(f"refusing: die topology {seen} is not GA102 (7 GPC x 6 TPC); "
+                 f"this report decodes the GA102 fuse layout only")
+
+
 def _resolve(payload):
     """Register reader: named shadows, then alias shadows, then the window.
 
@@ -497,6 +520,7 @@ def main(argv=None):
     source = args.dump
     if source:
         payload = _load(source)
+        _require_ga102(payload)
     else:
         out = args.keep_dump
         if not out:
@@ -506,6 +530,7 @@ def main(argv=None):
         if rc != 0 or not os.path.exists(out):
             sys.exit("scan failed; see the messages above")
         payload = _load(out)
+        _require_ga102(payload)
         source = out if args.keep_dump else "live scan (dump discarded)"
         if not args.keep_dump:
             try:

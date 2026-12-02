@@ -47,7 +47,9 @@ STATE_MASK = 0x001F0000
 STATE_IDLE = 4 << 16
 N_ROWS = 0x300  # GA102 valid array = 768 rows (0x000-0x2FF)
 
-GA102_ARCH = 0xB7  # PMC_BOOT_0[31:24] for GA10x family (GA100 = 0x17)
+GA102_ARCH = 0xB7  # PMC_BOOT_0[31:24] for the GA10x family (GA100 = 0x17)
+GA102_GPCS = 7      # physical die topology, unlike the fused-off masks
+GA102_TPC_PER_GPC = 6
 
 NAMED = {
     # topology / identity
@@ -269,6 +271,15 @@ def find_target(force=False):
     return None, None, None
 
 
+def topology(named):
+    """(GPC count, TPC per GPC) from PTOP; (None, None) when unreadable."""
+    gpc = named.get("PTOP_NUM_GPCS")
+    tpc = named.get("PTOP_TPC_PER_GPC")
+    if gpc is None or tpc is None:
+        return None, None
+    return gpc & 0x1F, tpc & 0x1F
+
+
 def restored(before, after):
     """True only when all three saved fuse registers read back unchanged."""
     return all(after.get(k) is not None and after.get(k) == v
@@ -372,6 +383,12 @@ def main():
         sys.exit("DEBUGCTRL.RWL is set (RIR domain); refusing")
 
     named = {label: bar.rd(off) for label, off in NAMED.items()}
+    gpc, tpc_pg = topology(named)
+    if (gpc, tpc_pg) != (GA102_GPCS, GA102_TPC_PER_GPC):
+        bar.close()
+        sys.exit(f"refusing: die topology {gpc} GPC x {tpc_pg} TPC is not GA102 "
+                 f"({GA102_GPCS} GPC x {GA102_TPC_PER_GPC} TPC); this tool only "
+                 f"decodes the GA102 fuse layout")
     # full fuse register window: every non-zero dword in 0x00820000-0x00825FFF
     # (plain BAR0 reads, no commands); this is what the 3-SKU differential
     # solver needs, the short NAMED list alone leaves most FF 1-bit fuses
