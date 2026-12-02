@@ -167,6 +167,29 @@ def _resolve(payload):
     return get
 
 
+def _row_area(row_map, lo, hi, keep):
+    """Written / empty / keep-to-reserve counts for one row band."""
+    span = range(lo, hi + 1)
+    if not row_map or any(row not in row_map for row in span):
+        return None
+    written = sum(1 for row in span if row_map[row] != 0)
+    kept = sum(1 for row in span if row_map[row] == 0 and row in keep)
+    return {"total": hi - lo + 1, "written": written,
+            "empty": hi - lo + 1 - written - kept, "keep": kept}
+
+
+def _row_areas(payload):
+    raw = payload.get("rows") or {}
+    row_map = {}
+    for key, value in raw.items():
+        try:
+            row_map[int(key)] = int(value)
+        except (TypeError, ValueError):
+            pass
+    return {"ff": _row_area(row_map, FF_AREA[0], FF_AREA[1], KEEP_ROWS),
+            "iff": _row_area(row_map, IFF_AREA[0], IFF_AREA[1], set())}
+
+
 def build_report(payload):
     get = _resolve(payload)
     units = []
@@ -254,6 +277,7 @@ def build_report(payload):
             },
         },
         "units": units,
+        "row_areas": _row_areas(payload),
         "summary": {
             "sm_now": sm_now,
             "sm_max": sm_max,
@@ -314,6 +338,10 @@ BAR_WIDTH = 28
 # reads without colour.
 PAINT = {"enabled": 151, "gain": 153, "defective": 203, "unknown": 245}
 GLYPH = {"enabled": "█", "gain": "▓", "defective": "▒", "unknown": "░"}
+
+FF_AREA = (0x0ED, 0x205)   # record area plus the appendable spare rows
+IFF_AREA = (0x206, 0x23F)
+KEEP_ROWS = set(range(0x201, 0x206))  # the 5 rows that must stay free before IFF
 
 DEVICE_NAMES = {
     "0x220d": "NVIDIA CMP 90HX",
@@ -415,11 +443,30 @@ def _fingerprint_lines(report):
             for key in ("pdi", "rows_sha256", "rom_sha256")]
 
 
+def _row_table_lines(report, color=True):
+    areas = report["row_areas"]
+    out = [f"  {'ROWS':<20}{'WRITTEN':>9}{'EMPTY':>7}{'KEEP':>6}{'TOTAL':>7}"]
+    for key, label in (("ff", "FF  0x0ED-0x205"), ("iff", "IFF 0x206-0x23F")):
+        area = areas.get(key)
+        if not area:
+            out.append(f"  {label:<20}{'?':>9}{'?':>7}{'?':>6}{'?':>7}")
+            continue
+        written, empty, keep = area["written"], area["empty"], area["keep"]
+        out.append(f"  {label:<20}"
+                   f"{_paint(f'{written:>9}', 'enabled', color)}"
+                   f"{_paint(f'{empty:>7}', 'gain', color)}"
+                   f"{_paint(f'{keep:>6}', 'defective', color)}"
+                   f"{area['total']:>7}")
+    return out
+
+
 def _chart_body(report, color):
     out = [_card_line(report), ""]
     out.extend(_chart_lines(report, color))
     out.append("")
     out.append(_legend(color))
+    out.append("")
+    out.extend(_row_table_lines(report, color))
     return out
 
 

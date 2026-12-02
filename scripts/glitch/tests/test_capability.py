@@ -351,6 +351,42 @@ class BoardNoteTest(unittest.TestCase):
         self.assertIn("every lane is defect-marked", text)
 
 
+class RowTableTest(unittest.TestCase):
+    def setUp(self):
+        with open(ROOT / "artifacts/90hx/rescan_90hx.json") as f:
+            self.report = cap.build_report(json.load(f))
+
+    def test_90hx_row_counts(self):
+        ff = self.report["row_areas"]["ff"]
+        self.assertEqual((ff["total"], ff["written"], ff["empty"], ff["keep"]),
+                         (281, 96, 180, 5))
+        iff = self.report["row_areas"]["iff"]
+        self.assertEqual((iff["total"], iff["written"], iff["empty"], iff["keep"]),
+                         (58, 51, 7, 0))
+
+    def test_table_numbers(self):
+        text = cap.format_chart(self.report, color=False)
+        ff = next(line for line in text.splitlines()
+                  if line.startswith("  FF "))
+        self.assertEqual(ff.split()[2:], ["96", "180", "5", "281"])
+        iff = next(line for line in text.splitlines()
+                   if line.startswith("  IFF "))
+        self.assertEqual(iff.split()[2:], ["51", "7", "0", "58"])
+
+    def test_table_colours(self):
+        text = cap.format_chart(self.report, color=True)
+        self.assertIn(f"\x1b[38;5;{cap.PAINT['enabled']}m       96", text)
+        self.assertIn(f"\x1b[38;5;{cap.PAINT['gain']}m    180", text)
+        self.assertIn(f"\x1b[38;5;{cap.PAINT['defective']}m     5", text)
+
+    def test_missing_rows_are_unknown(self):
+        payload = _dump(NAMED_90HX)
+        text = cap.format_chart(cap.build_report(payload), color=False)
+        ff = next(line for line in text.splitlines()
+                  if line.startswith("  FF "))
+        self.assertIn("?", ff)
+
+
 class CheckedInDumpTest(unittest.TestCase):
     def test_reference_fingerprint_is_complete(self):
         with open(ROOT / "artifacts/ga102_ref/suanlix_3080_a.json") as f:

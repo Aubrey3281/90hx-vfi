@@ -211,8 +211,11 @@ arguments it scans every GA102 on the bus and skips other dies. Non-GA102 dumps 
 (PTOP must report 7 GPC x 6 TPC), so a GA104/GA106 card cannot produce a GA102-shaped report.
 It draws, per unit
 (GPC / TPC / PES / ROP / FBP / FBIO / LTC / L2 slice / NVDEC / NVENC / DISPLAY / OFA / NVJPG / NVLink),
-a bar of enabled / disabled / defective lanes; `--full` adds the lane lists, raw registers and
-notes. `--sm` prints a card line, an SM line and a blank line per card, sorted by PCI slot. The
+a bar of enabled / disabled / defective lanes. A second table splits the FF band (0x0ED-0x205,
+spare rows included) and the IFF band (0x206-0x23F) into written / empty / keep-to-reserve rows,
+coloured green / blue / red; on the stock 90HX that is FF 96/180/5 of 281 and IFF 51/7/0 of 58.
+`--full` adds the lane lists, raw registers and notes. `--sm` prints a card line, an SM line and
+a blank line per card, sorted by PCI slot. The
 maximum is arithmetic on the fuse array only; it ignores whether the board carries the memory chips,
 engines and connectors (§7) and assumes the goldilocks window is open. On the stock 90HX the report
 shows 25/42 TPC enabled (50 SM) and 84 SM at fuse level, of which stage 3 depends on the unverified
