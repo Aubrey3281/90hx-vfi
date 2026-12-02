@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# local NVIDIA driver SDK tree link, not tracked
+/integdev_gpu_drv

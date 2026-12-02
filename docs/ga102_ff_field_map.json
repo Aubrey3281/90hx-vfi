@@ -1,0 +1,757 @@
+{
+ "schema": 3,
+ "authority": "NVIDIA internal SDK driver tree (leaked material, not part of this repo): hwref/ampere/ga102/dev_fuse.h + ga10xffencoder.h; data-derived",
+ "format": {
+  "chain": "((W>>30)&3)<<5|(W&0x1F)",
+  "type_bit5": "0=FF 1=IFF",
+  "block": "(W>>6)&0x1FFF",
+  "data": "(W>>19)&0x7FF",
+  "bit_index": "block*11+i",
+  "effective": "last-writer-wins per (chain,block)",
+  "ff_rows": "0x0ED-0x14C only; 0x000-0x0EC is OTP; 0x206+ is IFF"
+ },
+ "sources": {
+  "90hx": "artifacts/90hx/rescan_90hx.json",
+  "3080a": "artifacts/ga102_ref/suanlix_3080_a.json",
+  "3080b": "artifacts/ga102_ref/suanlix_3080_b.json",
+  "3090": "artifacts/ga102_ref/UCloud_3090_b.json",
+  "3080ti": "artifacts/ga102_ref/UCloud_3080ti_a.json"
+ },
+ "confirmed": [
+  {
+   "field": "GPC_DISABLE",
+   "chain": 1,
+   "bit": 75,
+   "width": 7,
+   "values": {
+    "90hx": 3,
+    "3080a": 16,
+    "3080b": 64,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "TPC_GPC0_DISABLE",
+   "chain": 1,
+   "bit": 126,
+   "width": 6,
+   "values": {
+    "90hx": 63,
+    "3080a": 1,
+    "3080b": 1,
+    "3090": 8,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "TPC_GPC1_DISABLE",
+   "chain": 1,
+   "bit": 132,
+   "width": 6,
+   "values": {
+    "90hx": 63,
+    "3080a": 0,
+    "3080b": 1,
+    "3090": 0,
+    "3080ti": 8
+   }
+  },
+  {
+   "field": "TPC_GPC2_DISABLE",
+   "chain": 1,
+   "bit": 138,
+   "width": 6,
+   "values": {
+    "90hx": 1,
+    "3080a": 0,
+    "3080b": 0,
+    "3090": 0,
+    "3080ti": 32
+   }
+  },
+  {
+   "field": "TPC_GPC4_DISABLE",
+   "chain": 1,
+   "bit": 150,
+   "width": 6,
+   "values": {
+    "90hx": 1,
+    "3080a": 63,
+    "3080b": 0,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "TPC_GPC5_DISABLE",
+   "chain": 1,
+   "bit": 156,
+   "width": 6,
+   "values": {
+    "90hx": 1,
+    "3080a": 32,
+    "3080b": 0,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "TPC_GPC6_DISABLE",
+   "chain": 1,
+   "bit": 162,
+   "width": 6,
+   "values": {
+    "90hx": 1,
+    "3080a": 0,
+    "3080b": 63,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "PES_DISABLE",
+   "chain": 1,
+   "bit": 168,
+   "width": 21,
+   "values": {
+    "90hx": 63,
+    "3080a": 28672,
+    "3080b": 1835008,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "ROP_DISABLE",
+   "chain": 1,
+   "bit": 189,
+   "width": 14,
+   "values": {
+    "90hx": 15,
+    "3080a": 768,
+    "3080b": 12288,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "LTC_DISABLE",
+   "chain": 1,
+   "bit": 237,
+   "width": 12,
+   "values": {
+    "90hx": 192,
+    "3080a": 192,
+    "3080b": 192,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "L2SLICE_FBP3_DISABLE",
+   "chain": 1,
+   "bit": 273,
+   "width": 8,
+   "values": {
+    "90hx": 255,
+    "3080a": 255,
+    "3080b": 255,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "IDDQ_REV",
+   "chain": 2,
+   "bit": 170,
+   "width": 3,
+   "values": {
+    "90hx": 4,
+    "3080a": 4,
+    "3080b": 4,
+    "3090": 5,
+    "3080ti": 5
+   }
+  },
+  {
+   "field": "FT_REV",
+   "chain": 2,
+   "bit": 251,
+   "width": 11,
+   "values": {
+    "90hx": 96,
+    "3080a": 161,
+    "3080b": 33,
+    "3090": 288,
+    "3080ti": 288
+   }
+  },
+  {
+   "field": "INT_TS_A",
+   "chain": 2,
+   "bit": 296,
+   "width": 10,
+   "values": {
+    "90hx": 955,
+    "3080a": 955,
+    "3080b": 955,
+    "3090": 955,
+    "3080ti": 955
+   }
+  },
+  {
+   "field": "INT_TS_B",
+   "chain": 2,
+   "bit": 306,
+   "width": 10,
+   "values": {
+    "90hx": 938,
+    "3080a": 938,
+    "3080b": 938,
+    "3090": 938,
+    "3080ti": 938
+   }
+  },
+  {
+   "field": "SCI_TEMP_COEFF_ADJ_A",
+   "chain": 2,
+   "bit": 316,
+   "width": 10,
+   "values": {
+    "90hx": 967,
+    "3080a": 967,
+    "3080b": 967,
+    "3090": 967,
+    "3080ti": 967
+   }
+  },
+  {
+   "field": "SCI_TEMP_COEFF_ADJ_B",
+   "chain": 2,
+   "bit": 326,
+   "width": 10,
+   "values": {
+    "90hx": 953,
+    "3080a": 953,
+    "3080b": 953,
+    "3090": 953,
+    "3080ti": 953
+   }
+  },
+  {
+   "field": "PCIE_DEVIDA",
+   "chain": 2,
+   "bit": 531,
+   "width": 16,
+   "values": {
+    "90hx": 8717,
+    "3080a": 8710,
+    "3080b": 8710,
+    "3090": 8708,
+    "3080ti": 8712
+   }
+  },
+  {
+   "field": "PCIE_DEVIDB",
+   "chain": 2,
+   "bit": 547,
+   "width": 16,
+   "values": {
+    "90hx": 8781,
+    "3080a": 8774,
+    "3080b": 8774,
+    "3090": 8772,
+    "3080ti": 8776
+   }
+  },
+  {
+   "field": "PCIE_MAGIC_BITS_C",
+   "chain": 2,
+   "bit": 636,
+   "width": 32,
+   "values": {
+    "90hx": 130016,
+    "3080a": 130016,
+    "3080b": 130016,
+    "3090": 130016,
+    "3080ti": 130016
+   }
+  },
+  {
+   "field": "PCIE_MAGIC_BITS_D",
+   "chain": 2,
+   "bit": 668,
+   "width": 32,
+   "values": {
+    "90hx": 384303104,
+    "3080a": 279445504,
+    "3080b": 279445504,
+    "3090": 279445504,
+    "3080ti": 279445504
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC0",
+   "chain": 2,
+   "bit": 764,
+   "width": 16,
+   "values": {
+    "90hx": 15,
+    "3080a": 543,
+    "3080b": 798,
+    "3090": 410,
+    "3080ti": 417
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC1",
+   "chain": 2,
+   "bit": 780,
+   "width": 16,
+   "values": {
+    "90hx": 922,
+    "3080a": 405,
+    "3080b": 413,
+    "3090": 794,
+    "3080ti": 16
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC2",
+   "chain": 2,
+   "bit": 796,
+   "width": 16,
+   "values": {
+    "90hx": 2325,
+    "3080a": 23,
+    "3080b": 23,
+    "3090": 17,
+    "3080ti": 22
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC3",
+   "chain": 2,
+   "bit": 812,
+   "width": 16,
+   "values": {
+    "90hx": 786,
+    "3080a": 272,
+    "3080b": 785,
+    "3090": 917,
+    "3080ti": 795
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC4",
+   "chain": 2,
+   "bit": 828,
+   "width": 16,
+   "values": {
+    "90hx": 539,
+    "3080a": 19,
+    "3080b": 281,
+    "3090": 281,
+    "3080ti": 409
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC5",
+   "chain": 2,
+   "bit": 844,
+   "width": 16,
+   "values": {
+    "90hx": 19,
+    "3080a": 527,
+    "3080b": 282,
+    "3090": 271,
+    "3080ti": 802
+   }
+  },
+  {
+   "field": "ADC_CAL_GPC6",
+   "chain": 2,
+   "bit": 860,
+   "width": 16,
+   "values": {
+    "90hx": 1170,
+    "3080a": 14,
+    "3080b": 404,
+    "3090": 791,
+    "3080ti": 275
+   }
+  },
+  {
+   "field": "ADC_CAL_SHARED",
+   "chain": 2,
+   "bit": 876,
+   "width": 16,
+   "values": {
+    "90hx": 406,
+    "3080a": 1047,
+    "3080b": 1058,
+    "3090": 21,
+    "3080ti": 1061
+   }
+  },
+  {
+   "field": "ADC_CAL_SENSE",
+   "chain": 2,
+   "bit": 1061,
+   "width": 25,
+   "values": {
+    "90hx": 16646674,
+    "3080a": 16712340,
+    "3080b": 16778003,
+    "3090": 16777750,
+    "3080ti": 16778019
+   }
+  },
+  {
+   "field": "TS_DIS_MASK",
+   "chain": 2,
+   "bit": 1232,
+   "width": 21,
+   "values": {
+    "90hx": 0,
+    "3080a": 0,
+    "3080b": 56,
+    "3090": 0,
+    "3080ti": 448
+   }
+  },
+  {
+   "field": "TS_CAL_AVG",
+   "chain": 2,
+   "bit": 1253,
+   "width": 8,
+   "values": {
+    "90hx": 63,
+    "3080a": 63,
+    "3080b": 63,
+    "3090": 63,
+    "3080ti": 64
+   }
+  },
+  {
+   "field": "TS_CAL_OFFSET_0",
+   "chain": 2,
+   "bit": 1261,
+   "width": 5,
+   "values": {
+    "90hx": 1,
+    "3080a": 1,
+    "3080b": 1,
+    "3090": 2,
+    "3080ti": 2
+   }
+  },
+  {
+   "field": "TS_CAL_OFFSET_3",
+   "chain": 2,
+   "bit": 1276,
+   "width": 5,
+   "values": {
+    "90hx": 1,
+    "3080a": 0,
+    "3080b": 1,
+    "3090": 1,
+    "3080ti": 1
+   }
+  },
+  {
+   "field": "TS_CAL_OFFSET_5",
+   "chain": 2,
+   "bit": 1286,
+   "width": 5,
+   "values": {
+    "90hx": 1,
+    "3080a": 1,
+    "3080b": 1,
+    "3090": 0,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "TS_CAL_OFFSET_6",
+   "chain": 2,
+   "bit": 1291,
+   "width": 5,
+   "values": {
+    "90hx": 1,
+    "3080a": 0,
+    "3080b": 0,
+    "3090": 1,
+    "3080ti": 0
+   }
+  },
+  {
+   "field": "TS_CAL_OFFSET_7",
+   "chain": 2,
+   "bit": 1296,
+   "width": 5,
+   "values": {
+    "90hx": 0,
+    "3080a": 1,
+    "3080b": 2,
+    "3090": 1,
+    "3080ti": 2
+   }
+  },
+  {
+   "field": "FUSE_FILE_VERSION",
+   "chain": 2,
+   "bit": 1301,
+   "width": 8,
+   "values": {
+    "90hx": 96,
+    "3080a": 82,
+    "3080b": 82,
+    "3090": 108,
+    "3080ti": 108
+   }
+  },
+  {
+   "field": "SKU_ID",
+   "chain": 2,
+   "bit": 1309,
+   "width": 8,
+   "values": {
+    "90hx": 44,
+    "3080a": 11,
+    "3080b": 0,
+    "3090": 49,
+    "3080ti": 11
+   }
+  },
+  {
+   "field": "FBA_PADS_TRIM",
+   "chain": 2,
+   "bit": 1344,
+   "width": 12,
+   "values": {
+    "90hx": 64,
+    "3080a": 1,
+    "3080b": 0,
+    "3090": 0,
+    "3080ti": 65
+   }
+  },
+  {
+   "field": "FBB_PADS_TRIM",
+   "chain": 2,
+   "bit": 1356,
+   "width": 12,
+   "values": {
+    "90hx": 1,
+    "3080a": 0,
+    "3080b": 65,
+    "3090": 64,
+    "3080ti": 65
+   }
+  },
+  {
+   "field": "FBC_PADS_TRIM",
+   "chain": 2,
+   "bit": 1368,
+   "width": 12,
+   "values": {
+    "90hx": 1,
+    "3080a": 0,
+    "3080b": 65,
+    "3090": 1,
+    "3080ti": 65
+   }
+  },
+  {
+   "field": "FBD_PADS_TRIM",
+   "chain": 2,
+   "bit": 1380,
+   "width": 12,
+   "values": {
+    "90hx": 65,
+    "3080a": 0,
+    "3080b": 65,
+    "3090": 65,
+    "3080ti": 65
+   }
+  },
+  {
+   "field": "FBE_PADS_TRIM",
+   "chain": 2,
+   "bit": 1392,
+   "width": 12,
+   "values": {
+    "90hx": 65,
+    "3080a": 0,
+    "3080b": 0,
+    "3090": 1,
+    "3080ti": 65
+   }
+  }
+ ],
+ "confirmed_count": 44,
+ "inferred": [
+  {
+   "field": "TPC_GPC3_DISABLE",
+   "chain": 1,
+   "bit": 144,
+   "width": 6,
+   "basis": "array stride 126+6i; the only 6-bit hole left by the six proven TPC fields",
+   "alternatives": [
+    "1@64",
+    "1@84",
+    "1@305",
+    "2@563",
+    "2@729",
+    "2@1169",
+    "14@1439"
+   ]
+  },
+  {
+   "field": "FBP_DISABLE / FBIO_DISABLE",
+   "chain": 1,
+   "bits": [
+    69,
+    231
+   ],
+   "width": 6,
+   "basis": "pair position forced: only two 6-bit sites with 8/8/8/0/0 survive overlap elimination",
+   "note": "identity (which site is FBP) is undetermined; both must be written together"
+  },
+  {
+   "field": "L2SLICE_FBP0/1/2/4/5_DISABLE",
+   "chain": 1,
+   "bits": [
+    249,
+    257,
+    265,
+    281,
+    289
+   ],
+   "width": 8,
+   "basis": "five 0xC3 fuses map onto the five remaining sites around proven FBP3@273"
+  },
+  {
+   "field": "NVDEC_DISABLE",
+   "chain": 1,
+   "bit": 82,
+   "width": 2,
+   "basis": "only chain-1 site; value pattern 3/2/2/2/2",
+   "alternatives": [
+    "2@107",
+    "2@146",
+    "2@571",
+    "2@1149",
+    "2@1164"
+   ],
+   "note": "bit82 is reference-0 (safe to clear); bit83 is 1 on all five cards and must NOT be cleared unless the probe proves NVDEC@82"
+  },
+  {
+   "field": "NVLINK_DISABLE",
+   "chain": 1,
+   "bit": 304,
+   "width": 1,
+   "basis": "only chain-1 (1,1,0) bit outside the TPC array",
+   "alternatives": [
+    "2@177",
+    "2@189"
+   ]
+  },
+  {
+   "field": "SPARE_FS",
+   "chain": 1,
+   "bit": 90,
+   "width": 32,
+   "basis": "only chain-1 site matching 32-bit value 1; floorsweep fuse",
+   "alternatives": [
+    "1@305",
+    "2@572 (PCIE_MAGIC_BITS_A?)"
+   ]
+  },
+  {
+   "field": "NVENC/DISPLAY/OFA_DISABLE",
+   "chain": 1,
+   "bits": [
+    64,
+    84,
+    305
+   ],
+   "width": 1,
+   "basis": "floorsweep closure: the three 90HX-only engine bits",
+   "note": "identity per site undetermined (all 1/0/0)"
+  },
+  {
+   "field": "TS_CAL_OFFSET_1/2/4",
+   "chain": 2,
+   "bits": [
+    1266,
+    1271,
+    1281
+   ],
+   "width": 5,
+   "basis": "stride 5 from proven 0/3/5/6/7"
+  },
+  {
+   "field": "PCIE_MAGIC_BITS_A",
+   "chain": 2,
+   "bit": 572,
+   "width": 32,
+   "basis": "stride-32 continuation of C@636/D@668"
+  },
+  {
+   "field": "SM_SPEED_SELECT_*",
+   "chain": 2,
+   "bit": 1144,
+   "width": 3,
+   "count": 8,
+   "basis": "eight 3-bit slots at 1144+3k; 90HX [5x8] vs retail sparse",
+   "note": "individual identity by header order only"
+  },
+  {
+   "field": "SCI_BG_VOLTAGE / TS_CALIBRATE",
+   "chain": 2,
+   "bits": [
+    339,
+    348
+   ],
+   "width": 8,
+   "basis": "pair-proven (63 vs 64); identity by header order"
+  }
+ ],
+ "ambiguous": {
+  "engine_permutation": "NVENC/DISPLAY/OFA occupy {1@64,1@84,1@305} in unknown order",
+  "fbp_fbio_identity": "FBP vs FBIO at {1@69,1@231} unknown (identical values on every card)",
+  "pcie_1bit_group": "DISABLE_GEN3_SPEED, PCIE_BOOT_GEN23_DISABLE, PCIE_BOOT_GEN3_DISABLE, XVE_10B_TAG_REQUESTER_DISABLE: 1 on 90HX only; >=1 sits in chain2; NOT safe to clear blindly (PCIe training branch)",
+  "const_1_group": "SCI_BG_VALID, SLT_DONE, IST_DISABLE, RESET_DELAY_DISABLE, XTAL16X_FSM_DISABLE, XP_DYNAMIC_EQ_TRAINING_CTRL: 1 on all five cards; never clear",
+  "never_clear_bits": "bit83 (NVDEC alt) and any bit whose value is 1 on all reference cards"
+ },
+ "refuted": [
+  {
+   "claim": "FF record region starts at 0x0E3",
+   "why": "0x0E3-0x0EC are OTP (FPF_MINION_UCODE*_VERSION etc.); phantom blocks 0x400/0x540 and bits 11264/14784/14791 come from decoding them"
+  },
+  {
+   "claim": "TPC_*_DEFECTIVE lives in chain 2 @367",
+   "why": "all *_DEFECTIVE fuses are OTP row aliases (e.g. TPC_GPC0_DEFECTIVE = row0x18[5:0]); they are unchangeable"
+  },
+  {
+   "claim": "NVLINK_DEFECTIVE at ch1@305 w1",
+   "why": "it is OTP row0x1C[9:7] w3; bit305 is an unidentified 90HX-only fuse"
+  },
+  {
+   "claim": "PCIE_DEVIDA/B at ch2@530/546 with devid<<1",
+   "why": "exactly ch2@531/@547, 16-bit, plain device id"
+  },
+  {
+   "claim": "FBP/FBIO low packing {ch1@61, ch1@69}",
+   "why": "3080 samples put 6-bit values at 69/231 only; @61 is killed"
+  },
+  {
+   "claim": "boolean(1=allow) PLM semantics for writes from host",
+   "why": "host write of 0xFFFFFFFF to PLM_FUSEWDATA returns 0xFFFFFE8E (bits 0 and 8 cleared, protection bits unchanged); never write PLM"
+  }
+ ],
+ "burn_plan_pointer": "docs/90hx-ga102-fuse-rescan.md section 7"
+}
