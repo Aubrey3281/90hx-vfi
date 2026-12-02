@@ -211,7 +211,10 @@ def build_report(payload):
     return {
         "metadata": {
             "target": f"{meta.get('vendor', '?')}:{meta.get('device', '?')}",
+            "vendor": meta.get("vendor"),
             "device": meta.get("device"),
+            "bdf": meta.get("bdf"),
+            "identity": meta.get("identity") or {},
             "pmc_boot_0": meta.get("pmc_boot_0"),
             "rows": meta.get("rows"),
             "pdi": fp.get("pdi"),
@@ -282,8 +285,15 @@ def _fmt_signed(value):
 BAR_WIDTH = 28
 # Pale 256-colour codes; each segment also has its own glyph so the chart still
 # reads without colour.
-PAINT = {"enabled": 151, "gain": 153, "defective": 181, "unknown": 245}
-GLYPH = {"enabled": "█", "gain": "▓", "defective": "░", "unknown": "·"}
+PAINT = {"enabled": 151, "gain": 153, "defective": 203, "unknown": 245}
+GLYPH = {"enabled": "█", "gain": "▓", "defective": "▒", "unknown": "░"}
+
+DEVICE_NAMES = {
+    "0x220d": "NVIDIA CMP 90HX",
+    "0x2204": "NVIDIA GeForce RTX 3090",
+    "0x2206": "NVIDIA GeForce RTX 3080",
+    "0x2208": "NVIDIA GeForce RTX 3080 Ti",
+}
 
 
 def _paint(text, key, color):
@@ -308,7 +318,8 @@ def _segments(unit, width):
 
 
 def _bar(unit, scale, color=True):
-    width = max(2, round(unit["total"] / scale * BAR_WIDTH))
+    width = (BAR_WIDTH if not unit["total"] else
+             max(2, round(unit["total"] / scale * BAR_WIDTH)))
     seg = _segments(unit, width)
     if seg is None:
         return _paint(GLYPH["unknown"] * width, "unknown", color)
@@ -320,20 +331,29 @@ CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "L2 slice",
                "NVDEC", "NVENC", "DISPLAY", "OFA", "NVJPG", "NVLink")
 
 
+def _sm_unit(report):
+    summary = report["summary"]
+    return {"name": "SM", "total": summary["sm_max"],
+            "n_enabled": summary["sm_now"], "max": summary["sm_max"],
+            "gain": summary["sm_gain"]}
+
+
 def _chart_lines(report, color=True):
+    rows = [_sm_unit(report)] + [_unit(report, n) for n in CHART_ORDER]
+    scale = max((u["total"] for u in rows if u["total"]), default=1)
     out = []
-    scale = max(u["total"] for u in report["units"])
-    for name in CHART_ORDER:
-        unit = _unit(report, name)
-        plain = max(2, round(unit["total"] / scale * BAR_WIDTH))
+    for unit in rows:
+        plain = (BAR_WIDTH if not unit["total"] else
+                 max(2, round(unit["total"] / scale * BAR_WIDTH)))
         bar = _bar(unit, scale, color)
         pad = " " * (BAR_WIDTH - plain)
         if unit["n_enabled"] is None:
-            counts, gain = "?/?", "?"
+            current, max_, gain = "?", "?", "?"
         else:
-            counts = f"{unit['n_enabled']}/{unit['total']}"
+            current = str(unit["n_enabled"])
+            max_ = str(unit["max"])
             gain = _fmt_signed(unit["gain"])
-        out.append(f"  {name:<9}{bar}{pad} {counts:>6}{gain:>6}")
+        out.append(f"  {unit['name']:<9}{current:>4}  {bar}{pad} {max_:>4} {gain:>5}")
     return out
 
 
@@ -344,20 +364,49 @@ def _legend(color=True):
         f"{_paint(GLYPH[key], key, color)} {label}" for key, label in items)
 
 
-def format_chart(report, source=None, color=True):
+def _card_line(report):
     meta = report["metadata"]
-    summary = report["summary"]
-    sm = (f"{_fmt(summary['sm_now'])} → {_fmt(summary['sm_max'])} SM "
-          f"({_fmt_signed(summary['sm_gain'])})")
-    head = f"GA102 {meta['target']}   {sm}"
-    out = [head, ""]
+    ident = meta.get("identity") or {}
+    smi = ident.get("nvidia_smi") or []
+    model = ident.get("Model")
+    if not model and len(smi) == 6:
+        model = smi[1]
+    device = (meta.get("device") or "?").lower()
+    if not model:
+        model = DEVICE_NAMES.get(device, f"NVIDIA GA102 {device.upper()}")
+    vendor = (meta.get("vendor") or "?").upper().replace("0X", "")
+    dev = device.upper().replace("0X", "")
+    bdf = meta.get("bdf") or "?"
+    index = smi[0] if len(smi) == 6 else "?"
+    return f"{model} | {vendor}:{dev} | {bdf} | GPU {index}"
+
+
+def _short(value, width=16):
+    if not value:
+        return "-"
+    value = str(value)
+    return value if len(value) <= width else value[:width] + ".."
+
+
+def _fingerprint_line(report):
+    meta = report["metadata"]
+    return (f"pdi={_short(meta.get('pdi'))} "
+            f"rows_sha256={_short(meta.get('rows_sha256'))} "
+            f"rom_sha256={_short(meta.get('rom_sha256'))}")
+
+
+def _chart_body(report, color):
+    out = [_card_line(report), ""]
     out.extend(_chart_lines(report, color))
     out.append("")
     out.append(_legend(color))
-    tail = "fuse-level only; board fit is not checked."
-    if _is_90hx(report):
-        tail += " Every change also needs the goldilocks window."
-    out.append(f"  {tail}")
+    return out
+
+
+def format_chart(report, source=None, color=True):
+    out = _chart_body(report, color)
+    out.append("")
+    out.append(_paint(_fingerprint_line(report), "unknown", color))
     return "\n".join(out) + "\n"
 
 
@@ -365,16 +414,10 @@ def format_full(report, source=None, color=True):
     """Chart plus per-unit lanes, raw registers and notes."""
     meta = report["metadata"]
     is_90hx = _is_90hx(report)
-    out = [format_chart(report, source, color).rstrip(), ""]
-    boot = meta.get("pmc_boot_0")
-    out.append(f"target  : {meta['target']}  "
-               f"PMC_BOOT_0={'-' if boot is None else '0x%08X' % boot}  "
-               f"rows={_rows_text(meta.get('rows'))}")
-    card = (f"card    : pdi={_fmt(meta.get('pdi'))} "
-            f"rows_sha256={_fmt(meta.get('rows_sha256'))}")
-    if meta.get("rom_sha256"):
-        card += f" rom_sha256={meta['rom_sha256']}"
-    out.append(card)
+    out = _chart_body(report, color)
+    out.append("")
+    if source:
+        out.append(f"dump    : {source}")
     src = meta["sources"]
     out.append(f"sources : named={src['named']} shadows={src['shadows']} "
                f"regs={src['regs']}")
@@ -409,6 +452,8 @@ def format_full(report, source=None, color=True):
             out.append(textwrap.fill(note, width=100,
                                      initial_indent="  note      : ",
                                      subsequent_indent="              "))
+    out.append("")
+    out.append(_paint(_fingerprint_line(report), "unknown", color))
     return "\n".join(out) + "\n"
 
 
@@ -443,7 +488,7 @@ def main(argv=None):
     ap.add_argument("--bdf", default=None,
                     help="PCI BDF to scan (default: auto-find the GA102)")
     ap.add_argument("--keep-dump", default=None, metavar="PATH",
-                    help="keep the JSON written by the live scan at PATH")
+                    help="keep the scan JSON at PATH (requires --full)")
     ap.add_argument("--full", action="store_true",
                     help="add per-unit lanes, raw registers and notes")
     ap.add_argument("--json", action="store_true",
@@ -451,6 +496,8 @@ def main(argv=None):
     ap.add_argument("--no-color", action="store_true",
                     help="disable ANSI colour (also when stdout is not a tty)")
     args = ap.parse_args(argv)
+    if args.keep_dump and not args.full:
+        ap.error("--keep-dump needs --full; the compact chart keeps no JSON")
 
     source = args.dump
     if source:
@@ -464,7 +511,7 @@ def main(argv=None):
         if rc != 0 or not os.path.exists(out):
             sys.exit("scan failed; see the messages above")
         payload = _load(out)
-        source = out if args.keep_dump else "live scan (dump discarded; --keep-dump to keep)"
+        source = out if args.keep_dump else "live scan (dump discarded)"
         if not args.keep_dump:
             try:
                 os.unlink(out)

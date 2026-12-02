@@ -140,7 +140,7 @@ def gpu_identity(bdf):
         return ident
     try:
         out = subprocess.run(
-            ["nvidia-smi", "--query-gpu=uuid,vbios_version,serial,pci.bus_id",
+            ["nvidia-smi", "--query-gpu=index,name,uuid,vbios_version,serial,pci.bus_id",
              "--format=csv,noheader"], stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, universal_newlines=True,
             timeout=10).stdout.strip().splitlines()
@@ -149,7 +149,7 @@ def gpu_identity(bdf):
     want = _bdf_key(bdf)
     for line in out:
         cols = [c.strip() for c in line.split(",")]
-        if len(cols) == 4 and _bdf_key(cols[3]) == want:
+        if len(cols) == 6 and _bdf_key(cols[5]) == want:
             ident["nvidia_smi"] = cols
             break
     return ident

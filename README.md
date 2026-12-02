@@ -46,8 +46,10 @@ sudo python3 ga102_row_dump.py <bdf> -o 3080ti_x.json
 # container without write access: read-only shadow snapshot (no fuse rows, no sysfs rom writes)
 sudo python3 ga102_row_dump.py --readonly -o shadows.json
 # capability chart: enabled / clearable / defective per unit (scans now when no
-# dump is given); --full adds lanes and raw registers, --json is machine-readable
-sudo python3 scripts/scan/ga102_capability.py --keep-dump rows.json
+# dump is given); --full adds lanes, raw registers and is the only mode that
+# keeps the scan JSON; --json prints the report itself as JSON
+sudo python3 scripts/scan/ga102_capability.py
+sudo python3 scripts/scan/ga102_capability.py --full --keep-dump rows.json
 python3 scripts/scan/ga102_capability.py artifacts/90hx/rescan_90hx.json
 python3 scripts/scan/ga102_capability.py artifacts/ga102_ref/suanlix_3080_a.json --full
 

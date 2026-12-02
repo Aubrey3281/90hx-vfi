@@ -151,48 +151,66 @@ class ChartTest(unittest.TestCase):
     def _text(self, report=None, color=False, source=None):
         return cap.format_chart(report or self.report, source=source, color=color)
 
-    def test_header_and_counts(self):
-        text = self._text()
-        self.assertIn("50 → 84 SM", text)
-        self.assertIn("25/42", text)
-        self.assertIn("20/48", text)
+    def test_card_line(self):
+        self.assertEqual(self._text().splitlines()[0],
+                         "NVIDIA CMP 90HX | 10DE:220D | ? | GPU ?")
 
-    def test_bar_lengths_track_lane_counts(self):
-        lines = {}
-        for line in self._text().splitlines():
-            for name in cap.CHART_ORDER:
-                if line.startswith(f"  {name} "):
-                    lines[name] = line
-                    break
+    def test_reference_device_name(self):
+        payload = _dump(NAMED_90HX)
+        payload["metadata"]["device"] = "0x2204"
+        line = cap.format_chart(cap.build_report(payload)).splitlines()[0]
+        self.assertTrue(line.startswith("NVIDIA GeForce RTX 3090 | 10DE:2204 |"))
+
+    def test_sm_row_sits_above_tpc(self):
+        lines = [line for line in self._text().splitlines() if line.startswith("  ")]
+        self.assertTrue(lines[0].startswith("  SM "))
+        self.assertTrue(lines[1].startswith("  TPC "))
+        self.assertIn(" 50 ", lines[0])
+        self.assertIn(" 84 ", lines[0])
+
+    def test_bar_lengths_track_unit_size(self):
         import re
-        bar = lambda line: re.search(r"[█▓░·]+", line).group(0)
-        # Bar length scales with the unit size; the largest unit fills the width.
-        self.assertEqual(len(bar(lines["L2 slice"])), cap.BAR_WIDTH)
-        self.assertEqual(len(bar(lines["TPC"])),
-                         round(42 / 48 * cap.BAR_WIDTH))
-        self.assertEqual(len(bar(lines["NVLink"])),
-                         max(2, round(1 / 48 * cap.BAR_WIDTH)))
-        # Fully enabled and fully defective units use one segment only.
-        self.assertNotIn("░", bar(lines["NVJPG"]))
-        self.assertNotIn("█", bar(lines["NVLink"]))
+        rows = {}
+        names = ("SM",) + cap.CHART_ORDER
+        for line in self._text().splitlines():
+            for name in names:
+                if line.startswith(f"  {name} ") and (
+                        name == "SM" or line[2 + len(name)] == " "):
+                    rows[name] = line
+                    break
+        bar = lambda line: re.search(r"[█▓▒░]+", line).group(0)
+        self.assertEqual(len(bar(rows["SM"])), cap.BAR_WIDTH)
+        self.assertEqual(len(bar(rows["L2 slice"])),
+                         round(48 / 84 * cap.BAR_WIDTH))
+        self.assertEqual(len(bar(rows["TPC"])),
+                         round(42 / 84 * cap.BAR_WIDTH))
+        self.assertNotIn("▒", bar(rows["NVJPG"]))
+        self.assertNotIn("█", bar(rows["NVLink"]))
 
     def test_color_codes_only_when_asked(self):
         self.assertNotIn("\x1b[", self._text())
         text = self._text(color=True)
         for key in ("enabled", "gain", "defective"):
             self.assertIn(f"\x1b[38;5;{cap.PAINT[key]}m", text)
+        self.assertIn(f"\x1b[38;5;245m", text)  # fingerprint line is grey
 
     def test_unknown_dump_is_dotted(self):
         payload = _dump({"GPC_DISABLE": 0x1}, rows=False,
                         mode="read-only shadow snapshot")
         text = self._text(cap.build_report(payload))
-        self.assertIn("·", text)
-        self.assertIn("?/?", text)
+        self.assertIn("░░", text)
+        self.assertIn("?", text)
 
     def test_chart_has_no_detail_blocks(self):
         text = self._text()
         self.assertNotIn("regs", text)
         self.assertNotIn("note", text)
+        self.assertNotIn("dump", text)
+
+    def test_fingerprint_is_last_line(self):
+        lines = self._text().rstrip().splitlines()
+        self.assertTrue(lines[-1].startswith("pdi="))
+        self.assertIn("rows_sha256=", lines[-1])
 
     def test_json_roundtrip(self):
         text = json.dumps(self.report)
@@ -203,14 +221,24 @@ class FullTest(unittest.TestCase):
     def setUp(self):
         self.report = cap.build_report(_dump(NAMED_90HX))
 
-    def test_full_keeps_chart(self):
+    def test_full_keeps_chart_and_detail(self):
         text = cap.format_full(self.report, color=False)
-        self.assertIn("25/42", text)
-        self.assertIn("SUMMARY", text) if False else None
+        self.assertTrue(text.startswith("NVIDIA CMP 90HX"))
         self.assertIn("disabled  : GPC0 0-2", text)
 
     def test_full_shows_raw_registers(self):
         self.assertIn("GPC_DISABLE=0x3", cap.format_full(self.report, color=False))
+
+    def test_full_shows_dump_path(self):
+        text = cap.format_full(self.report, source="rows.json", color=False)
+        self.assertIn("dump    : rows.json", text)
+
+    def test_keep_dump_requires_full(self):
+        import contextlib
+        import io
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                cap.main(["rows.json", "--keep-dump", "out.json"])
 
 
 class BoardNoteTest(unittest.TestCase):
@@ -224,7 +252,7 @@ class BoardNoteTest(unittest.TestCase):
         text = self._text("artifacts/90hx/rescan_90hx.json")
         self.assertIn("no DRAM chips on FBP3", text)
         self.assertIn("no NVLink connector", text)
-        self.assertIn("goldilocks window", text)
+        self.assertIn("Goldilocks window", text)
 
     def test_reference_card_has_no_board_notes(self):
         text = self._text("artifacts/ga102_ref/UCloud_3090_a.json")
