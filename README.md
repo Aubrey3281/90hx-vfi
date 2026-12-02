@@ -87,7 +87,7 @@ power-up. All other scripts are read-only.
 - The GA102 FF fuse bit map is decoded and cross-confirmed against five reference cards (44 fields); data in `docs/ga102_ff_field_map.json` and `docs/90hx-ff-ga10x-decode.csv`, method and per-field evidence in `docs/90hx-ga102-fuse-rescan.md` §4.
 - Read-only scan and goldilocks window decision tools are ready: `scripts/scan/ga102_row_dump.py` (768 rows + 72 shadow), `scripts/scan/ga102_capability.py` (defective / disabled / fuse-max report) and `scripts/glitch/ga102_classify.py` (four hard gates + `--burn-ready`); criteria in `docs/90hx-ga102-fuse-rescan.md` §3.
 - The three-stage burn plan is written (82 SM → conditional dual NVDEC → TPC3 probe to 84 SM after adding capacitors), see `docs/90hx-ga102-fuse-rescan.md` §5; items that cannot be enabled are in §7.
-- The Pico 2 injector is built: PWMVID / `PEX_RST` / 1V8 FB injection firmware in `firmware/90hx/`; the host tool `scripts/glitch/pico_vid.py` has 25 subcommands; the whole offline suite (130 tests) passes; build outputs and commands in `docs/90hx-pico2-injector.md` §10.
+- The Pico 2 injector is built: PWMVID / `PEX_RST` / 1V8 FB injection firmware in `firmware/90hx/`; the host tool `scripts/glitch/pico_vid.py` has 25 subcommands; the whole offline suite (148 tests) passes; build outputs and commands in `docs/90hx-pico2-injector.md` §10.
 - Glitch experiments are complete and recorded: 5000 shots on NVVDD, 276 shots of PERST# shaping, 150 shots of 1V8 FB injection, PEX_DVDD injection and software surface probing; facts in `docs/90hx-goldilocks.md` §2, logs in `artifacts/90hx/` (`sweep.jsonl`, `runt_sweep.jsonl`, `fb_sweep.jsonl`, `attempts.jsonl`).
 
 **Not done**

@@ -242,21 +242,29 @@ PTOP_TPC_PER_GPC = 0x00022434
 
 
 def probe_card(bdf, sysdir):
-    """(PMC_BOOT_0, GPC count, TPC per GPC) from BAR0 in one mapping."""
+    """(PMC_BOOT_0, GPC count, TPC per GPC) from BAR0 in one mapping.
+
+    A non-GPU NVIDIA function can expose a resource0 smaller than the 16 MB
+    BAR0 window; mmap then raises ValueError, and a short map raises
+    struct.error on the PTOP reads.  Both mean "not a GA102", not a crash.
+    """
     try:
         fd = os.open(os.path.join(sysdir, "resource0"), os.O_RDONLY | os.O_SYNC)
     except OSError:
         return None
     try:
-        mm = mmap.mmap(fd, 0x1000000, mmap.MAP_SHARED, mmap.PROT_READ)
+        try:
+            mm = mmap.mmap(fd, 0x1000000, mmap.MAP_SHARED, mmap.PROT_READ)
+        except (OSError, ValueError):
+            return None
         try:
             return (struct.unpack_from("<I", mm, 0)[0],
                     struct.unpack_from("<I", mm, PTOP_GPC)[0],
                     struct.unpack_from("<I", mm, PTOP_TPC_PER_GPC)[0])
+        except struct.error:
+            return None
         finally:
             mm.close()
-    except OSError:
-        return None
     finally:
         os.close(fd)
 

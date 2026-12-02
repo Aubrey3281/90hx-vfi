@@ -141,12 +141,6 @@ def _ga102_error(payload):
             f"this report decodes the GA102 fuse layout only")
 
 
-def _require_ga102(payload):
-    err = _ga102_error(payload)
-    if err:
-        sys.exit(f"refusing: {err}")
-
-
 def _resolve(payload):
     """Register reader: named shadows, then alias shadows, then the window.
 

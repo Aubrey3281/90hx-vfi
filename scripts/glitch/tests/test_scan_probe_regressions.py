@@ -5,6 +5,7 @@ touch hardware: every BAR0 access goes through a stub object.
 """
 import hashlib
 import importlib.util
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -251,3 +252,16 @@ class DumpTopologyTest(unittest.TestCase):
 
     def test_unreadable(self):
         self.assertEqual(dump.topology({}), (None, None))
+
+
+class ProbeCardTest(unittest.TestCase):
+    def test_missing_resource_is_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(dump.probe_card("x", d))
+
+    def test_short_resource_is_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "resource0")
+            with open(path, "wb") as f:
+                f.write(b"\0" * 16)
+            self.assertIsNone(dump.probe_card("x", d))
