@@ -45,11 +45,11 @@ python3 scripts/glitch/ga102_classify.py --bdf <bdf> --burn-ready --compact
 sudo python3 ga102_row_dump.py <bdf> -o 3080ti_x.json
 # container without write access: read-only shadow snapshot (no fuse rows, no sysfs rom writes)
 sudo python3 ga102_row_dump.py --readonly -o shadows.json
-# capability report: defective vs disabled lanes per unit and the fuse-level maximum
-# (scans now when no dump is given; --brief table only, --json machine-readable)
+# capability chart: enabled / clearable / defective per unit (scans now when no
+# dump is given); --full adds lanes and raw registers, --json is machine-readable
 sudo python3 scripts/scan/ga102_capability.py --keep-dump rows.json
 python3 scripts/scan/ga102_capability.py artifacts/90hx/rescan_90hx.json
-python3 scripts/scan/ga102_capability.py artifacts/ga102_ref/suanlix_3080_a.json --brief
+python3 scripts/scan/ga102_capability.py artifacts/ga102_ref/suanlix_3080_a.json --full
 
 # re-parse the header: dev_fuse.h ships with the repo at vendor/hwref/ampere/ga102/dev_fuse.h
 python3 scripts/fuse/ga102_fuse_map.py

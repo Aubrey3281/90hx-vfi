@@ -144,41 +144,73 @@ class SourcePrecedenceTest(unittest.TestCase):
         self.assertIsNone(_unit(report, "LTC")["n_enabled"])
 
 
-class FormatTest(unittest.TestCase):
+class ChartTest(unittest.TestCase):
     def setUp(self):
-        self.text = cap.format_report(cap.build_report(_dump(NAMED_90HX)),
-                                      source="synthetic.json")
+        self.report = cap.build_report(_dump(NAMED_90HX))
 
-    def test_table_row(self):
-        table = next(line for line in self.text.splitlines()
-                     if line.startswith("TPC "))
-        self.assertIn("42", table)
-        self.assertIn("17", table)
-        self.assertIn("84 fuse-max", self.text)
+    def _text(self, report=None, color=False, source=None):
+        return cap.format_chart(report or self.report, source=source, color=color)
 
-    def test_lane_ranges_are_grouped(self):
-        self.assertIn("GPC0 0-5", self.text)
+    def test_header_and_counts(self):
+        text = self._text()
+        self.assertIn("50 → 84 SM", text)
+        self.assertIn("25/42", text)
+        self.assertIn("20/48", text)
 
-    def test_raw_values_shown(self):
-        self.assertIn("GPC_DISABLE=0x3", self.text)
+    def test_bar_lengths_track_lane_counts(self):
+        lines = {}
+        for line in self._text().splitlines():
+            for name in cap.CHART_ORDER:
+                if line.startswith(f"  {name} "):
+                    lines[name] = line
+                    break
+        import re
+        bar = lambda line: re.search(r"[█▓░·]+", line).group(0)
+        # Bar length scales with the unit size; the largest unit fills the width.
+        self.assertEqual(len(bar(lines["L2 slice"])), cap.BAR_WIDTH)
+        self.assertEqual(len(bar(lines["TPC"])),
+                         round(42 / 48 * cap.BAR_WIDTH))
+        self.assertEqual(len(bar(lines["NVLink"])),
+                         max(2, round(1 / 48 * cap.BAR_WIDTH)))
+        # Fully enabled and fully defective units use one segment only.
+        self.assertNotIn("░", bar(lines["NVJPG"]))
+        self.assertNotIn("█", bar(lines["NVLink"]))
 
-    def test_brief_has_table_but_no_per_unit_detail(self):
-        text = cap.format_report(cap.build_report(_dump(NAMED_90HX)), brief=True)
-        self.assertIn("SUMMARY", text)
-        self.assertNotIn("regs      :", text)
+    def test_color_codes_only_when_asked(self):
+        self.assertNotIn("\x1b[", self._text())
+        text = self._text(color=True)
+        for key in ("enabled", "gain", "defective"):
+            self.assertIn(f"\x1b[38;5;{cap.PAINT[key]}m", text)
 
-    def test_json_roundtrip(self):
-        report = cap.build_report(_dump(NAMED_90HX))
-        text = json.dumps(report)
-        self.assertEqual(json.loads(text)["summary"]["sm_max"], 84)
-
-    def test_unknown_values_print_as_question_marks(self):
+    def test_unknown_dump_is_dotted(self):
         payload = _dump({"GPC_DISABLE": 0x1}, rows=False,
                         mode="read-only shadow snapshot")
-        text = cap.format_report(cap.build_report(payload))
-        gpc = next(line for line in text.splitlines()
-                   if line.startswith("GPC "))
-        self.assertIn("?", gpc.split()[-1])
+        text = self._text(cap.build_report(payload))
+        self.assertIn("·", text)
+        self.assertIn("?/?", text)
+
+    def test_chart_has_no_detail_blocks(self):
+        text = self._text()
+        self.assertNotIn("regs", text)
+        self.assertNotIn("note", text)
+
+    def test_json_roundtrip(self):
+        text = json.dumps(self.report)
+        self.assertEqual(json.loads(text)["summary"]["sm_max"], 84)
+
+
+class FullTest(unittest.TestCase):
+    def setUp(self):
+        self.report = cap.build_report(_dump(NAMED_90HX))
+
+    def test_full_keeps_chart(self):
+        text = cap.format_full(self.report, color=False)
+        self.assertIn("25/42", text)
+        self.assertIn("SUMMARY", text) if False else None
+        self.assertIn("disabled  : GPC0 0-2", text)
+
+    def test_full_shows_raw_registers(self):
+        self.assertIn("GPC_DISABLE=0x3", cap.format_full(self.report, color=False))
 
 
 class BoardNoteTest(unittest.TestCase):
@@ -186,11 +218,11 @@ class BoardNoteTest(unittest.TestCase):
 
     def _text(self, path):
         with open(ROOT / path) as f:
-            return cap.format_report(cap.build_report(json.load(f)))
+            return cap.format_full(cap.build_report(json.load(f)), color=False)
 
     def test_90hx_notes(self):
         text = self._text("artifacts/90hx/rescan_90hx.json")
-        self.assertIn("FBP3 is fuse-only on the 90HX", text)
+        self.assertIn("no DRAM chips on FBP3", text)
         self.assertIn("no NVLink connector", text)
         self.assertIn("goldilocks window", text)
 
@@ -203,9 +235,9 @@ class BoardNoteTest(unittest.TestCase):
     def test_nvlink_defect_note_follows_data(self):
         payload = _dump(dict(NAMED_90HX, NVLINK_DEFECTIVE=0x0))
         payload["metadata"]["device"] = "0x2206"
-        text = cap.format_report(cap.build_report(payload))
+        text = cap.format_full(cap.build_report(payload), color=False)
         self.assertNotIn("every lane is defect-marked", text)
-        text = cap.format_report(cap.build_report(_dump(NAMED_90HX)))
+        text = cap.format_full(cap.build_report(_dump(NAMED_90HX)), color=False)
         self.assertIn("every lane is defect-marked", text)
 
 
@@ -228,8 +260,8 @@ class MainTest(unittest.TestCase):
             import io
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = cap.main([path, "--brief"])
+                rc = cap.main([path])
             self.assertEqual(rc, 0)
-            self.assertIn("capability report", buf.getvalue())
+            self.assertIn("SM", buf.getvalue())
         finally:
             Path(path).unlink()

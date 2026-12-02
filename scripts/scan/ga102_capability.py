@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Human-readable GA102 fuse capability report.
+"""GA102 fuse capability chart.
 
-Scans a card with ga102_row_dump.py (or reads an existing dump) and decodes,
-per floorplan unit, which lanes the fuse array marks defective, which are
-disabled by fuses, and the fuse-level maximum that clearing the disable bits
-would give.  Offline decode; the scan itself is read-only.
+Scans a card with ga102_row_dump.py (or reads an existing dump) and draws, per
+floorplan unit, how many lanes the fuse array marks defective, how many are
+fuse-disabled, and the fuse-level maximum.  The default output is a compact
+coloured bar chart; --full adds lanes, raw registers and notes.  Offline
+decode; the scan itself is read-only.
 """
 from __future__ import annotations
 
@@ -278,42 +279,113 @@ def _fmt_signed(value):
     return "?" if value is None else f"+{value}"
 
 
-def format_report(report, source=None, brief=False):
+BAR_WIDTH = 28
+# Pale 256-colour codes; each segment also has its own glyph so the chart still
+# reads without colour.
+PAINT = {"enabled": 151, "gain": 153, "defective": 181, "unknown": 245}
+GLYPH = {"enabled": "█", "gain": "▓", "defective": "░", "unknown": "·"}
+
+
+def _paint(text, key, color):
+    if not color or not text:
+        return text
+    return f"\x1b[38;5;{PAINT[key]}m{text}\x1b[0m"
+
+
+def _segments(unit, width):
+    """Bar widths for enabled / clearable / defective, proportional to lanes."""
+    if unit["n_enabled"] is None:
+        return None
+    total = unit["total"]
+    counts = [unit["n_enabled"], unit["max"] - unit["n_enabled"],
+              total - unit["max"]]
+    raw = [c / total * width for c in counts]
+    base = [int(x) for x in raw]
+    for i in sorted(range(3), key=lambda i: raw[i] - base[i],
+                    reverse=True)[:width - sum(base)]:
+        base[i] += 1
+    return base
+
+
+def _bar(unit, scale, color=True):
+    width = max(2, round(unit["total"] / scale * BAR_WIDTH))
+    seg = _segments(unit, width)
+    if seg is None:
+        return _paint(GLYPH["unknown"] * width, "unknown", color)
+    return "".join(_paint(GLYPH[key] * n, key, color)
+                   for n, key in zip(seg, ("enabled", "gain", "defective")))
+
+
+CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "L2 slice",
+               "NVDEC", "NVENC", "DISPLAY", "OFA", "NVJPG", "NVLink")
+
+
+def _chart_lines(report, color=True):
+    out = []
+    scale = max(u["total"] for u in report["units"])
+    for name in CHART_ORDER:
+        unit = _unit(report, name)
+        plain = max(2, round(unit["total"] / scale * BAR_WIDTH))
+        bar = _bar(unit, scale, color)
+        pad = " " * (BAR_WIDTH - plain)
+        if unit["n_enabled"] is None:
+            counts, gain = "?/?", "?"
+        else:
+            counts = f"{unit['n_enabled']}/{unit['total']}"
+            gain = _fmt_signed(unit["gain"])
+        out.append(f"  {name:<9}{bar}{pad} {counts:>6}{gain:>6}")
+    return out
+
+
+def _legend(color=True):
+    items = (("enabled", "enabled"), ("gain", "clearable via FF"),
+             ("defective", "defective / OTP"), ("unknown", "unknown"))
+    return "  " + "   ".join(
+        f"{_paint(GLYPH[key], key, color)} {label}" for key, label in items)
+
+
+def format_chart(report, source=None, color=True):
+    meta = report["metadata"]
+    summary = report["summary"]
+    sm = (f"{_fmt(summary['sm_now'])} → {_fmt(summary['sm_max'])} SM "
+          f"({_fmt_signed(summary['sm_gain'])})")
+    head = f"GA102 {meta['target']}   {sm}"
+    out = [head, ""]
+    out.extend(_chart_lines(report, color))
+    out.append("")
+    out.append(_legend(color))
+    tail = "fuse-level only; board fit is not checked."
+    if _is_90hx(report):
+        tail += " Every change also needs the goldilocks window."
+    out.append(f"  {tail}")
+    return "\n".join(out) + "\n"
+
+
+def format_full(report, source=None, color=True):
+    """Chart plus per-unit lanes, raw registers and notes."""
     meta = report["metadata"]
     is_90hx = _is_90hx(report)
-    out = ["GA102 fuse capability report (offline decode of a read-only dump)"]
-    if source:
-        out.append(f"dump    : {source}")
+    out = [format_chart(report, source, color).rstrip(), ""]
     boot = meta.get("pmc_boot_0")
     out.append(f"target  : {meta['target']}  "
                f"PMC_BOOT_0={'-' if boot is None else '0x%08X' % boot}  "
                f"rows={_rows_text(meta.get('rows'))}")
-    card = f"card    : pdi={_fmt(meta.get('pdi'))} rows_sha256={_fmt(meta.get('rows_sha256'))}"
+    card = (f"card    : pdi={_fmt(meta.get('pdi'))} "
+            f"rows_sha256={_fmt(meta.get('rows_sha256'))}")
     if meta.get("rom_sha256"):
         card += f" rom_sha256={meta['rom_sha256']}"
     out.append(card)
     src = meta["sources"]
-    out.append(f"sources : named={src['named']} shadows={src['shadows']} regs={src['regs']}")
-    caveat = ("caveat  : fuse-level arithmetic only; whether the board actually has the "
-              "corresponding memory chips, engines and connectors is not checked.")
-    if _is_90hx(report):
-        caveat += (" Every change also needs the goldilocks window "
-                   "(README; docs/90hx-goldilocks.md 3).")
+    out.append(f"sources : named={src['named']} shadows={src['shadows']} "
+               f"regs={src['regs']}")
+    caveat = ("caveat  : fuse-level arithmetic only; board fit (memory chips, engines, "
+              "connectors) is not checked.")
+    if is_90hx:
+        caveat += " Goldilocks window: README; docs/90hx-goldilocks.md 3."
     out.append(textwrap.fill(caveat, width=100, subsequent_indent="          "))
-    out.append("")
-    out.append(f"{'UNIT':<20}{'TOTAL':>6}{'DEFECT':>8}{'DISABLED':>10}"
-               f"{'ENABLED':>9}{'FUSE-MAX':>10}{'GAIN':>7}")
-    for unit in report["units"]:
-        out.append(f"{unit['name']:<20}{unit['total']:>6}"
-                   f"{_fmt(unit['n_defective']):>8}{_fmt(unit['n_disabled']):>10}"
-                   f"{_fmt(unit['n_enabled']):>9}{_fmt(unit['max']):>10}"
-                   f"{_fmt_signed(unit['gain']):>7}")
-    out.append("")
-    out.extend(_summary_lines(report))
-    if brief:
-        return "\n".join(out) + "\n"
 
-    for unit in report["units"]:
+    for name in CHART_ORDER:
+        unit = _unit(report, name)
         out.append("")
         if unit["name"] == "TPC":
             out.append(f"TPC  ({unit['total']} lanes: 7 GPC x 6 TPC, 2 SM per TPC)")
@@ -331,7 +403,7 @@ def format_report(report, source=None, brief=False):
             "regs      : " + "  ".join(f"{k}={_hex(v)}" for k, v in unit["raw"].items()),
             width=100, subsequent_indent="              "))
         notes = [n for n in unit["notes"] if is_90hx or "90HX" not in n]
-        if unit["name"] == "NVLink" and unit["max"] == 0:
+        if name == "NVLink" and unit["max"] == 0:
             notes.append("every lane is defect-marked, so the fuse maximum is 0.")
         for note in notes:
             out.append(textwrap.fill(note, width=100,
@@ -342,43 +414,6 @@ def format_report(report, source=None, brief=False):
 
 def _unit(report, name):
     return next(u for u in report["units"] if u["name"] == name)
-
-
-def _ratio(unit):
-    return f"{_fmt(unit['n_enabled'])}/{_fmt(unit['max'])}"
-
-
-def _summary_lines(report):
-    summary = report["summary"]
-    tpc = _unit(report, "TPC")
-    out = ["SUMMARY (fuse-level, whole card)"]
-    sm = (f"SM        {_fmt(summary['sm_now'])} now, {_fmt(summary['sm_max'])} fuse-max"
-          f" ({_fmt_signed(summary['sm_gain'])} SM)")
-    g3 = tpc["groups"][3]
-    if 0 in g3["disabled"] and 0 not in g3["defective"]:
-        sm += "; stage 3 (GPC3 lane 0) rests on the unverified 1@144 identity"
-    out.append(textwrap.fill(sm, width=100, subsequent_indent="          "))
-    out.append(f"  engines  NVENC {_ratio(_unit(report, 'NVENC'))}, "
-               f"DISPLAY {_ratio(_unit(report, 'DISPLAY'))}, "
-               f"OFA {_ratio(_unit(report, 'OFA'))}, "
-               f"NVJPG {_ratio(_unit(report, 'NVJPG'))}, "
-               f"NVDEC {_ratio(_unit(report, 'NVDEC'))}")
-    memory = (f"  memory   FBP {_ratio(_unit(report, 'FBP'))}, "
-              f"FBIO {_ratio(_unit(report, 'FBIO'))}, "
-              f"LTC {_ratio(_unit(report, 'LTC'))}, "
-              f"L2 {_ratio(_unit(report, 'L2 slice'))}")
-    if _is_90hx(report):
-        memory += "; FBP3 is fuse-only on the 90HX"
-    out.append(memory)
-    nvlink = _unit(report, "NVLink")
-    line = (f"  NVLink   {_fmt(nvlink['n_enabled'])} active, fuse-max "
-            f"{_fmt(nvlink['max'])}")
-    if not nvlink["max"]:
-        line += "; every lane is defect-marked (OTP)"
-    elif _is_90hx(report):
-        line += "; the 90HX board has no connector"
-    out.append(line)
-    return out
 
 
 def _scan(bdf, out):
@@ -409,10 +444,12 @@ def main(argv=None):
                     help="PCI BDF to scan (default: auto-find the GA102)")
     ap.add_argument("--keep-dump", default=None, metavar="PATH",
                     help="keep the JSON written by the live scan at PATH")
-    ap.add_argument("--brief", action="store_true",
-                    help="table and summary only, no per-unit detail")
+    ap.add_argument("--full", action="store_true",
+                    help="add per-unit lanes, raw registers and notes")
     ap.add_argument("--json", action="store_true",
                     help="print the report as JSON instead of text")
+    ap.add_argument("--no-color", action="store_true",
+                    help="disable ANSI colour (also when stdout is not a tty)")
     args = ap.parse_args(argv)
 
     source = args.dump
@@ -439,7 +476,10 @@ def main(argv=None):
         json.dump(report, sys.stdout, indent=1)
         sys.stdout.write("\n")
     else:
-        sys.stdout.write(format_report(report, source=source, brief=args.brief))
+        color = (not args.no_color and sys.stdout.isatty()
+                 and not os.environ.get("NO_COLOR"))
+        fmt = format_full if args.full else format_chart
+        sys.stdout.write(fmt(report, source=source, color=color))
     return 0
 
 

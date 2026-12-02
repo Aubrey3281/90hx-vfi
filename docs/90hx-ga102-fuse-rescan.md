@@ -206,9 +206,10 @@ Register restore in `ff_burn_probe.py`: `FUSECTRL` is written back only when IDL
 
 ## 6.1 Per-card capability report
 
-`scripts/scan/ga102_capability.py` decodes a dump from §3 or scans now and prints, per unit
+`scripts/scan/ga102_capability.py` decodes a dump from §3 or scans now and draws, per unit
 (GPC / TPC / PES / ROP / FBP / FBIO / LTC / L2 slice / NVDEC / NVENC / DISPLAY / OFA / NVJPG / NVLink),
-the defective lanes, the fuse-disabled lanes, the enabled lanes, and the fuse-level maximum. The
+a bar of enabled / clearable / defective lanes; `--full` adds the lane lists, raw registers and
+notes. The
 maximum is arithmetic on the fuse array only; it ignores whether the board carries the memory chips,
 engines and connectors (§7) and assumes the goldilocks window is open. On the stock 90HX the report
 shows 25/42 TPC enabled (50 SM) and 84 SM at fuse level, of which stage 3 depends on the unverified
