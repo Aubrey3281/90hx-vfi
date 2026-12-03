@@ -31,7 +31,7 @@ Three probes plus ground; NVVDD is untouched.
 | ⑤ | FB injection | `GP4` | `U503` pin 31 (`PS_MSVDD_FB`), or the `R561.2` / `R1940.1` pad | 22 k → node A (4.7 nF to GND) → BAT54 (anode at A) → 33 k + 100 k pot |
 | ④ | ground | `GND` | screw hole / large GND pad | none |
 
-- Schematic: `img/90hx-msvdd-fb-injector.svg`; board map: `img/90hx-msvdd-tap-map.svg`.
+- Schematic: `img/90hx-msvdd-fb-injector.svg`.
 - `U503` is the MSVDD controller (uP9512P class, same package as `U812`, back
   side, about 15.7 mm from `U812` toward the PCIe edge).
 - `TP513` is the middle via of the three left of the screw hole near the PCIe

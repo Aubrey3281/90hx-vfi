@@ -17,8 +17,6 @@ Wiring, BOM and the measurement gates: `90hx-msvdd-fb-injector.md`.
 
 ## Three-via row: TP510 / TP513 / TP512
 
-![Board map: via row, VRM zone, U503](img/90hx-msvdd-tap-map.svg)
-
 - One row of three vias left of the screw hole near the PCIe edge, 1.27 mm apart.
 - Left `TP510` = `GPU_NVVDD_SENSE` (about 0.746 V at idle), middle `TP513` =
   `MSVDD_SENSE_GPU`, right `TP512` = `MSVDD_SENSE_RTN`.
