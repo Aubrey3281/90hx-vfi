@@ -1,6 +1,8 @@
 # 90hx-msvdd-fb — CMP 90HX (GA102) MSVDD FB-injection unlock research
 
-**Not unlocked.** No fuse bit has been burned; the card is stock.
+**Not yet repeated on this card.** No fuse bit has been burned and the card is
+stock; the third-party report says the MSVDD dip opens the window, and this branch
+carries everything needed to repeat it.
 
 Branch `fb-msvdd` carries the MSVDD FB-injection plan only. The PWMVID-on-MSVDD
 plan (probe on the VRM VID input, R568 removed) is on `pwmvid-msvdd`; the earlier
