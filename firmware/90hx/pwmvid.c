@@ -1,21 +1,23 @@
-// PWMVID injector for CMP 90HX (GA102) + uP9512P, Raspberry Pi Pico 2.
+// PWMVID injector for CMP 90HX (GA102) MSVDD + uP9512P, Raspberry Pi Pico 2.
 //
-// Wiring: docs/90hx-pico2-injector.md (schematic docs/img/90hx-pico2-injector.svg).
-//   GP2  -> 1k/1.2k divider -> 100R -> R972 pin2 (U812 pin39)
+// Wiring: docs/90hx-msvdd-pwmvid-injector.md
+//         (schematic docs/img/90hx-msvdd-pwmvid-injector.svg).
+//   GP2  -> 1k/1.2k divider -> 100R -> R568 pin2 (U503 pin39,
+//           PS_MSVDD_PWMVID_IN).  3.3 V PWM becomes 1.8 V at the pad.
 //   GP22 -> PEX_RST*      (drive low only, then high-Z; never drive high)
-//   GP26 <- GPU_NVVDD_SENSE via 1k
+//   GP26 <- TP513 (MSVDD_SENSE_GPU) via 1k
 //
 // Boot states, selected by the flash slot:
 //   calib  (no valid slot): GP2 = 30 % duty, PEX_RST held low.  The card is
 //          held in reset while the rail is calibrated; `J` releases it so
-//          `record-v0` can capture the stock rail before R972 is removed.
+//          `record-v0` can capture the stock rail before R568 is removed.
 //   normal (valid slot):    GP2 = stock_ccr, PEX_RST high-Z.
 //   `p` holds reset and returns to 30 % for a new calibration; `e` erases the
 //   slot and does the same.
 //
 // The rail is defined before stdio_init_all(): the card's VRM may enable
 // while USB is still enumerating, so the PWM pin must never sit at 0 % by
-// default.  See docs/90hx-pico2-injector.md section 8.
+// default.  See docs/90hx-msvdd-pwmvid-injector.md.
 //
 // Serial protocol (USB CDC, line oriented; every command ends with "ok" or
 // "err <reason>"):
@@ -27,9 +29,6 @@
 //   j / J                         hold / release PEX_RST
 //   r                             PEX_RST low pulse, 100 ms
 //   g <dip> [pw gap pulses delay post]   one glitch attempt, t=0 = PEX_RST release
-//   z <a_ns> <b_ns> <c_ns> [n]     ns-scale PEX_RST pulse train (cycle-timed)
-//   k <pre_us> [post_us]          hold 1V8 FB injection; post_us>0 releases RST
-//   i s | i r <addr> <reg> <n> | i f <hz> | i q   read-only VRM I2C
 //   w                             persist current CCR as stock_ccr
 //   y                             dump the last glitch ADC capture (t=0 aligned)
 //   b                             reboot into BOOTSEL
@@ -49,7 +48,6 @@
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/flash.h"
-#include "hardware/i2c.h"
 #include "hardware/pwm.h"
 #include "hardware/sync.h"
 #include "pico/bootrom.h"
@@ -146,332 +144,11 @@ static void pulse_low(uint32_t ms) {
     rst_release();
 }
 
-// Injects current into the 1V8 buck's FB node to lower Vout:
-//   Vout = Vref*(1+Ra/Rb) - Ra*(Vp - Vref)/Rinj
-//   Ra=12.7k, Rb=10k, Vref~0.8V, Vp = 3.3V minus any switch drop
-//   100k -> ~1.50V, 150k -> ~1.60V, 62k -> ~1.30V (no series diode)
-// The pin is high-Z (input) at power-up, so the board's pull keeps the
-// injector off until this firmware enables it.
-//
-// FB_INJ_ACTIVE_LOW selects the switch (CMake default 0 = series diode):
-//   0 (default): series diode with the pin driving the anode, or an N-MOS in
-//                series with the resistor (source at FB, drain at the
-//                resistor, 10k gate pulldown).  Pin high = on; high-Z = off.
-//   1:           high-side PNP or P-MOS, active-low.  Pin low = on; high-Z =
-//                off (10k base/gate pull-up on the board).
-#ifndef FB_INJ_ACTIVE_LOW
-#define FB_INJ_ACTIVE_LOW 0
-#endif
-
-// Longest single injection hold: 30 s is enough for a slow multimeter while
-// staying well inside the uint32 microsecond counter.
-#define FB_INJ_MAX_US 30000000L
-
-static void fb_inj_init(void) {
-    gpio_init(PIN_FB_INJ);
-    gpio_disable_pulls(PIN_FB_INJ);
-    gpio_set_drive_strength(PIN_FB_INJ, GPIO_DRIVE_STRENGTH_12MA);
-    gpio_set_dir(PIN_FB_INJ, GPIO_IN);
-}
-
-static void fb_inj_set(bool on) {
-    if (on) {
-        gpio_set_dir(PIN_FB_INJ, GPIO_OUT);
-#if FB_INJ_ACTIVE_LOW
-        gpio_put(PIN_FB_INJ, 0);              // base/gate low: PNP or P-MOS on
-#else
-        gpio_put(PIN_FB_INJ, 1);              // gate high / diode anode high
-#endif
-    } else {
-        gpio_set_dir(PIN_FB_INJ, GPIO_IN);    // high-Z: board pull turns it off
-        gpio_disable_pulls(PIN_FB_INJ);
-    }
-}
-
-// `k <pre_us> [post_us]`: hold the FB injection for pre_us, then (post_us>0)
-// release PEX_RST and keep injecting for post_us so the lowered 1V8 covers
-// the fuse sense window (<1.35 ms after release), then restore Vout.
-// With post_us=0 the reset is left untouched (standalone Vout test).
-static void cmd_fb_inject(char *line) {
-    long pre = 0, post = 0;
-    int got = sscanf(line + 1, "%ld %ld", &pre, &post);
-    if (got < 1) {
-        printf("err usage k <pre_us> [post_us]\n");
-        return;
-    }
-    if (pre < 0) pre = 0;
-    if (pre > FB_INJ_MAX_US) pre = FB_INJ_MAX_US;
-    if (post < 0) post = 0;
-    if (post > FB_INJ_MAX_US) post = FB_INJ_MAX_US;
-
-    bool may_release = !calib_mode;
-    fb_inj_set(true);
-    busy_wait_us_32((uint32_t)pre);
-    if (post > 0) {
-        if (may_release) rst_release();
-        busy_wait_us_32((uint32_t)post);
-    }
-    fb_inj_set(false);
-    printf("fb inj done pre=%ld post=%ld rst=%s\n",
-           pre, post, (post > 0 && may_release) ? "hz" : (rst_held ? "held" : "hz"));
-    printf("ok\n");
-}
-
-// `m <delay_us> <hold_us>`: release PEX_RST first (at nominal 1.8 V, so the
-// reset path is unaffected), then start the 1V8 droop after delay_us and hold
-// it for hold_us.  This places the falling edge at a known time after release,
-// instead of relying on the reset line while the rail is low.
-static void cmd_rst_then_inject(char *line) {
-    long delay = 0, hold = 0;
-    if (sscanf(line + 1, "%ld %ld", &delay, &hold) != 2) {
-        printf("err usage m <delay_us> <hold_us>\n");
-        return;
-    }
-    if (delay < 0) delay = 0;
-    if (delay > FB_INJ_MAX_US) delay = FB_INJ_MAX_US;
-    if (hold < 0) hold = 0;
-    if (hold > FB_INJ_MAX_US) hold = FB_INJ_MAX_US;
-
-    if (!calib_mode) rst_release();
-    busy_wait_us_32((uint32_t)delay);
-    fb_inj_set(true);
-    busy_wait_us_32((uint32_t)hold);
-    fb_inj_set(false);
-    printf("rst-inj done delay=%ld hold=%ld rst=%s\n",
-           delay, hold, calib_mode ? "held" : "hz");
-    printf("ok\n");
-}
-
-// ---------------------------------------------------------- PEX_DVDD crowbar
-// `x <delay_us> <width_us> [hold_us]`: release PEX_RST at nominal rails, wait
-// delay_us, pull the PEX_DVDD crowbar low for width_us, and optionally
-// re-inject 1V8 for hold_us afterwards.  Both edges are placed by the Pico,
-// so this is the only actuator fast enough for the fuse sense window
-// (<1.35 ms after release).
-static void crow_init(void) {
-    gpio_init(PIN_CROWBAR);
-    gpio_disable_pulls(PIN_CROWBAR);
-    gpio_set_drive_strength(PIN_CROWBAR, GPIO_DRIVE_STRENGTH_12MA);
-    gpio_set_dir(PIN_CROWBAR, GPIO_IN);
-}
-
-static void crow_set(bool on) {
-    if (on) {
-        gpio_set_dir(PIN_CROWBAR, GPIO_OUT);
-        gpio_put(PIN_CROWBAR, 1);
-    } else {
-        gpio_set_dir(PIN_CROWBAR, GPIO_IN);
-        gpio_disable_pulls(PIN_CROWBAR);
-    }
-}
-
-// `n <hold_us>`: hold the PEX_DVDD injection (GP5) without touching PEX_RST.
-// Current is injected into TP514 (PS_PEXVDD_FB_R) through the external
-// resistor; U4 keeps the node at 1.816 V and lowers Vout:
-//   Vout = 1.824 - 100*I_inj,  I_inj = (3.3 - Vf - 1.816)/R
-//   475 ohm -> 1.575 V, 377 ohm -> 1.51 V, 330 ohm -> 1.465 V.
-// Sinking TP514 instead RAISES Vout (overvoltage) - never wire it to GND.
-static void cmd_pex_inj(char *line) {
-    long hold = 0;
-    if (sscanf(line + 1, "%ld", &hold) != 1) {
-        printf("err usage n <hold_us>\n");
-        return;
-    }
-    if (hold < 0) hold = 0;
-    if (hold > FB_INJ_MAX_US) hold = FB_INJ_MAX_US;
-    crow_set(true);
-    busy_wait_us_32((uint32_t)hold);
-    crow_set(false);
-    printf("pex inj done hold=%ld\n", hold);
-    printf("ok\n");
-}
-
-static void cmd_crowbar(char *line) {
-    long delay = 0, width = 0, hold = 0;
-    int got = sscanf(line + 1, "%ld %ld %ld", &delay, &width, &hold);
-    if (got < 2) {
-        printf("err usage x <delay_us> <width_us> [hold_us]\n");
-        return;
-    }
-    if (delay < 0) delay = 0;
-    if (delay > FB_INJ_MAX_US) delay = FB_INJ_MAX_US;
-    if (width < 1) width = 1;
-    if (width > 100000L) width = 100000L;
-    if (hold < 0) hold = 0;
-    if (hold > FB_INJ_MAX_US) hold = FB_INJ_MAX_US;
-
-    if (!calib_mode) rst_release();
-    busy_wait_us_32((uint32_t)delay);
-    crow_set(true);
-    busy_wait_us_32((uint32_t)width);
-    crow_set(false);
-    if (hold > 0) {
-        /* keep the same actuator (PEX_DVDD) on after the crowbar pulse */
-        crow_set(true);
-        busy_wait_us_32((uint32_t)hold);
-        crow_set(false);
-    }
-    printf("crow done delay=%ld width=%ld hold=%ld rst=%s\n",
-           delay, width, hold, calib_mode ? "held" : "hz");
-    printf("ok\n");
-}
-
-// ------------------------------------------------------------ I2C (read-only)
-// The VRM's SCL/SDA sit on GP0/GP1 (I2C0).  Nothing here writes payload
-// bytes: `i r` emits the one-byte register address with a repeated START and
-// immediately reads.  The pins are left high-Z until the first `i` command,
-// so boot and the PWM rail never depend on the bus.
-#define I2C_TO_US 20000
-
-static bool i2c_up;
-static uint32_t i2c_baud_hz = 100000;
-
-static void i2c_pins_float(void) {
-    gpio_disable_pulls(PIN_I2C_SDA);
-    gpio_init(PIN_I2C_SDA);
-    gpio_disable_pulls(PIN_I2C_SCL);
-    gpio_init(PIN_I2C_SCL);
-}
-
-// Both lines must read high before the controller takes them over: a low line
-// means the GPU is unpowered, the bus is shorted, or another master is busy.
-static bool i2c_bring_up(void) {
-    if (i2c_up) return true;
-    i2c_pins_float();
-    if (!gpio_get(PIN_I2C_SDA) || !gpio_get(PIN_I2C_SCL)) {
-        printf("err i2c-bus-low\n");
-        return false;
-    }
-    i2c_init(I2C_BUS, i2c_baud_hz);
-    gpio_disable_pulls(PIN_I2C_SDA);
-    gpio_set_function(PIN_I2C_SDA, GPIO_FUNC_I2C);
-    gpio_disable_pulls(PIN_I2C_SCL);
-    gpio_set_function(PIN_I2C_SCL, GPIO_FUNC_I2C);
-    i2c_up = true;
-    return true;
-}
-
-static void i2c_release(void) {
-    if (i2c_up) i2c_deinit(I2C_BUS);
-    i2c_up = false;
-    i2c_pins_float();
-}
-
-static void cmd_i2c(char *line) {
-    char op = line[1];
-    while (op == ' ') op = *(++line + 1);   // tolerate "i  s"
-    if (op == 'q') {
-        i2c_release();
-        printf("i2c released\nok\n");
-        return;
-    }
-    if (op == 'f') {
-        long hz = strtol(line + 2, NULL, 10);
-        if (hz == 100000 || hz == 400000 || hz == 1000000) {
-            i2c_baud_hz = (uint32_t)hz;
-            if (i2c_up) { i2c_deinit(I2C_BUS); i2c_up = false; }
-            printf("i2c baud %ld\nok\n", hz);
-        } else {
-            printf("err i2c-baud\n");
-        }
-        return;
-    }
-    if (op != 's' && op != 'r') {
-        printf("err usage i s | i r <addr> <reg> <n> | i f <hz> | i q\n");
-        return;
-    }
-    if (!i2c_bring_up()) return;
-
-    if (op == 's') {
-        printf("i2c scan:");
-        for (uint a = 0x08; a < 0x78; a++) {
-            uint8_t d;
-            if (i2c_read_timeout_us(I2C_BUS, a, &d, 1, false, I2C_TO_US) == 1)
-                printf(" %02x", a);
-        }
-        printf("\nok\n");
-        return;
-    }
-
-    // i r <addr> <reg> <n>: one-byte register address, repeated START, read.
-    long addr = 0, reg = 0, n = 0;
-    if (sscanf(line + 2, "%ld %ld %ld", &addr, &reg, &n) != 3 ||
-        addr < 0x08 || addr > 0x77 || reg < 0 || reg > 0xff ||
-        n < 1 || n > 32) {
-        printf("err usage i s | i r <addr> <reg> <n> | i f <hz> | i q\n");
-        return;
-    }
-    uint8_t r = (uint8_t)reg;
-    int w = i2c_write_timeout_us(I2C_BUS, (uint8_t)addr, &r, 1, true, I2C_TO_US);
-    if (w != 1) {
-        printf("err i2c %d\n", w);
-        return;
-    }
-    uint8_t d[32];
-    int got = i2c_read_timeout_us(I2C_BUS, (uint8_t)addr, d, (size_t)n, false,
-                                  I2C_TO_US);
-    if (got != (int)n) {
-        printf("err i2c %d\n", got);
-        return;
-    }
-    printf("i2c ok");
-    for (int i = 0; i < got; i++) printf(" %02x", d[i]);
-    printf("\nok\n");
-}
-
-
-// ---------------------------------------------------------- ns timing
-// `z` shapes the reset pulse below the 1 us timer tick.  RP2350's DWT has no
-// cycle counter (DWT_CTRL.NOCYCCNT reads 1), so a free PWM slice counts
-// clk_sys (6.67 ns per tick at 150 MHz) and software extends its 16-bit
-// counter to 32 bits.  Polling stays far below one 65536-tick wrap (437 us),
-// so no wrap is missed; intervals up to the 28.6 s 32-bit wrap measure with
-// unsigned differences.
-#define RUNT_MAX_NS 100000000u  // 100 ms per segment
-#define CYC_SLICE   0u          // no pin mapped to slice 0; counter only
-
-static uint32_t cyc_hz;
-static uint16_t cyc_last;
-static uint32_t cyc_hi;
-
-static void cyc_init(void) {
-    cyc_hz = clock_get_hz(clk_sys);
-    if (!cyc_hz) cyc_hz = 150000000u;
-    pwm_config c = pwm_get_default_config();
-    pwm_config_set_clkdiv_int_frac(&c, 1, 0);
-    pwm_config_set_wrap(&c, 0xFFFFu);
-    pwm_init(CYC_SLICE, &c, true);
-    cyc_last = (uint16_t)pwm_get_counter(CYC_SLICE);
-    cyc_hi = 0;
-}
-
-static uint32_t cyc_now(void) {
-    uint16_t v = (uint16_t)pwm_get_counter(CYC_SLICE);
-    if (v < cyc_last) cyc_hi += 0x10000u;
-    cyc_last = v;
-    return cyc_hi | v;
-}
-
-// Wait ns and return the measured width in ns.  The start count is read after
-// the caller's edge write and the return is just before the next one, so the
-// measurement is the wait plus a few cycles of loop overhead; the edge-to-edge
-// interval adds the next GPIO write's latency on top.
-static uint32_t cyc_wait_ns(uint32_t ns) {
-    uint32_t t0 = cyc_now();
-    if (ns) {
-        uint32_t cycles =
-            (uint32_t)(((uint64_t)ns * cyc_hz + 500000000ull) / 1000000000ull);
-        if (!cycles) cycles = 1;
-        while (cyc_now() - t0 < cycles) tight_loop_contents();
-    }
-    return (uint32_t)((uint64_t)(cyc_now() - t0) * 1000000000ull / cyc_hz);
-}
-
 // ---------------------------------------------------------------- ADC
 static void adc_setup(void) {
     adc_init();
-    adc_gpio_init(PIN_NVVDD_ADC);
-    adc_select_input(NVVDD_ADC_CH);
+    adc_gpio_init(PIN_MSVDD_ADC);
+    adc_select_input(MSVDD_ADC_CH);
 }
 
 static uint32_t adc_avg_ms(uint32_t ms, uint32_t *n_out) {
@@ -776,7 +453,7 @@ static void cmd_persist(void) {
 }
 
 // Explicit calibration entry: reset first, then drop to the 30 % starting
-// point.  Used after V0 has been recorded and R972 has been removed.
+// point.  Used after V0 has been recorded and R568 has been removed.
 static void cmd_prepare(void) {
     rst_low();
     pwm_set(pct_to_ccr(BOOT_DUTY_PCT));
@@ -887,48 +564,6 @@ static void cmd_glitch(char *line) {
     printf("ok\n");
 }
 
-// ns-scale reset pulse train: low for a, then n times [release for b, low
-// for c], then released.  n=0 is a single a-wide low pulse.  Calib mode
-// keeps PEX_RST low (the release steps are skipped), so bmeas/cmeas are 0:
-// without a release edge there is no b/c interval to measure.
-static void cmd_runt(char *line) {
-    long a = 0, b = 0, c = 0;
-    int n = 1;
-    int got = sscanf(line + 1, "%ld %ld %ld %d", &a, &b, &c, &n);
-    if (got < 3) {
-        printf("err usage z <a_ns> <b_ns> <c_ns> [n]\n");
-        return;
-    }
-    if (a < 0) a = 0;
-    if (b < 0) b = 0;
-    if (c < 0) c = 0;
-    if (a > (long)RUNT_MAX_NS) a = (long)RUNT_MAX_NS;
-    if (b > (long)RUNT_MAX_NS) b = (long)RUNT_MAX_NS;
-    if (c > (long)RUNT_MAX_NS) c = (long)RUNT_MAX_NS;
-    if (n < 0) n = 0;
-    if (n > 16) n = 16;
-
-    // Same safety rule as `g`: calib mode never releases the card, so the
-    // GPU cannot boot at an unverified rail.
-    bool may_release = !calib_mode;
-    uint32_t ameas = 0, bmeas = 0, cmeas = 0;
-    rst_low();
-    ameas = cyc_wait_ns((uint32_t)a);
-    for (int i = 0; i < n; i++) {
-        if (may_release) rst_release();
-        uint32_t m = cyc_wait_ns((uint32_t)b);
-        if (i == 0 && may_release) bmeas = m;
-        rst_low();
-        m = cyc_wait_ns((uint32_t)c);
-        if (i == 0) cmeas = m;
-    }
-    if (may_release) rst_release();
-    printf("runt done a=%ld b=%ld c=%ld n=%d ameas=%lu bmeas=%lu cmeas=%lu rst=%s\n",
-           a, b, c, n, (unsigned long)ameas, (unsigned long)bmeas,
-           (unsigned long)cmeas, may_release ? "hz" : "held");
-    printf("ok\n");
-}
-
 static void cmd_trace(void) {
     if (!trace_valid) {
         printf("err no-glitch-capture (run 'g' first)\n");
@@ -989,12 +624,6 @@ static void dispatch(char *line) {
     case 'J': cmd_release(); break;
     case 'r': cmd_pulse(); break;
     case 'g': cmd_glitch(line); break;
-    case 'z': cmd_runt(line); break;
-    case 'k': cmd_fb_inject(line); break;
-    case 'm': cmd_rst_then_inject(line); break;
-    case 'x': cmd_crowbar(line); break;
-    case 'n': cmd_pex_inj(line); break;
-    case 'i': cmd_i2c(line); break;
     case 'w': cmd_persist(); break;
     case 'y': cmd_trace(); break;
     case 'b': cmd_bootsel(); break;
@@ -1010,9 +639,6 @@ int main(void) {
     uint16_t boot = stock_valid ? stock_ccr : pct_to_ccr(BOOT_DUTY_PCT);
     pwm_out_init(boot);
     card_ctl_init();
-    fb_inj_init();
-    crow_init();
-    cyc_init();  // `z` edge schedule runs off the PWM cycle counter
     calib_mode = !stock_valid;
     if (calib_mode) rst_low();  // no slot: hold the card in reset until J
     adc_setup();
@@ -1023,7 +649,7 @@ int main(void) {
            PWM_WRAP, (unsigned long)(clock_get_hz(clk_sys) / 1000000u),
            calib_mode ? "calib" : "normal", stock_ccr,
            stock_valid ? "flash" : "none");
-    printf("commands: v d s c p e j J r g z k m x n w y b i\n");
+    printf("commands: v d s c p e j J r g w y b\n");
     if (calib_mode)
         printf("calib: PEX_RST low; 'J' releases for record-v0, 'p' re-arms\n");
 

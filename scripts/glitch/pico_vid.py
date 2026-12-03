@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Host client and calibration flow for the 90HX Pico 2 PWMVID injector.
+"""Host client and calibration flow for the 90HX Pico 2 MSVDD PWMVID injector.
 
-The firmware is firmware/90hx/pwmvid.c; wiring is docs/90hx-pico2-injector.md.
-Every command is a line and ends with `ok` or `err <reason>`.
+The firmware is firmware/90hx/pwmvid.c; wiring is
+docs/90hx-msvdd-pwmvid-injector.md.  Every command is a line and ends with
+`ok` or `err <reason>`.
 
 Calibration is the ADC servo, not a duty measurement:
 
-  1. record-v0           before R972 removal, stock boot + idle
+  1. record-v0           before R568 removal, stock boot + idle
   2. calibrate --v0 N    calib-mode servo, release PEX_RST, idle recheck
   3. persist             only after the idle recheck agrees
 
@@ -34,23 +35,18 @@ PREPARE_MIN_DROP = 20
 
 # Mirrors the dispatch table in firmware/90hx/pwmvid.c.  The contract test
 # keeps the two sides from drifting.
-PROTOCOL_COMMANDS = frozenset("v d s c j J r g w y b p e z k m x n i".split())
+PROTOCOL_COMMANDS = frozenset("v d s c p e j J r g w y b".split())
 
 # Fields of the `glitch done` echo; they are the values the firmware used
 # after clamping (pw/gap >= 5, pulses 1..16, delay 0..5000, post 0..100000).
 GLITCH_ECHO_KEYS = ("dip", "pw", "gap", "pulses", "delay", "post",
                     "steps", "trace")
 
-# Fields of the `runt done` echo, i.e. the widths after clamping
-# (a/b/c 0..100000000 ns, n 0..16) plus the firmware's own measurement.
-RUNT_ECHO_KEYS = ("a", "b", "c", "n", "ameas", "bmeas", "cmeas", "rst")
-
 SYSFS_PCI = "/sys/bus/pci/devices"
 # Commands that change the card, the rail, PEX_RST or the stored slot.
 STATE_CHANGING = frozenset({
     "set", "servo", "hold", "release", "pulse", "persist", "prepare",
-    "erase-stock", "glitch", "runt", "fb-inject", "rst-inj", "crowbar", "pex-inj", "rst-test", "record-v0",
-    "calibrate",
+    "erase-stock", "glitch", "rst-test", "record-v0", "calibrate",
 })
 
 
@@ -304,103 +300,10 @@ class Card:
                 f"g: missing {'/'.join(missing)} in {lines[0]!r}")
         return summary
 
-    def runt(self, a_ns: int, b_ns: int, c_ns: int,
-             n: int = 1) -> dict[str, Any]:
-        """Run one ns-scale PEX_RST pulse train.
-
-        The firmware shapes a low for a_ns, then repeats n times [high for
-        b_ns, low for c_ns], and releases reset.  The returned a/b/c/n are
-        the values it used after clamping; ameas/bmeas/cmeas are its
-        cycle-counter measurements of the first segment of each kind.
-        """
-        lines = self._cmd(f"z {a_ns} {b_ns} {c_ns} {n}", timeout=10.0)
-        if not lines:
-            raise CardError("z: empty response")
-        summary = parse_kv(lines[0])
-        missing = [key for key in RUNT_ECHO_KEYS if key not in summary]
-        if missing:
-            raise CardError(
-                f"z: missing {'/'.join(missing)} in {lines[0]!r}")
-        return summary
-
     def trace(self) -> tuple[dict[str, Any], list[str]]:
         lines = self._cmd("y", timeout=30.0)
         header = parse_kv(lines[0]) if lines else {}
         return header, lines[1:]
-
-    def i2c_scan(self) -> list[int]:
-        """Addresses that ACK on the VRM bus, 0x08..0x77."""
-        lines = self._cmd("i s", timeout=10.0)
-        prefix = "i2c scan:"
-        for line in lines:
-            if line.startswith(prefix):
-                return [int(tok, 16) for tok in line[len(prefix):].split()]
-        raise CardError(f"i s: missing scan header in {lines!r}")
-
-    def i2c_read(self, addr: int, reg: int, n: int = 1) -> list[int]:
-        """Read n bytes from a register: register byte, repeated START, read."""
-        if not 0x08 <= addr <= 0x77:
-            raise ValueError(f"i2c addr {addr:#x} outside 0x08..0x77")
-        if not 0 <= reg <= 0xFF:
-            raise ValueError(f"i2c reg {reg:#x} outside 0x00..0xff")
-        if not 1 <= n <= 32:
-            raise ValueError(f"i2c n {n} outside 1..32")
-        lines = self._cmd(f"i r {addr:02x} {reg:02x} {n}", timeout=5.0)
-        if not lines or not lines[0].startswith("i2c ok"):
-            raise CardError(f"i r: bad response {lines!r}")
-        return [int(tok, 16) for tok in lines[0].split()[2:]]
-
-    def i2c_baud(self, hz: int) -> int:
-        if hz not in (100000, 400000, 1000000):
-            raise ValueError("i2c baud must be 100000, 400000 or 1000000")
-        lines = self._cmd(f"i f {hz}")
-        parts = lines[0].split() if lines else []
-        if len(parts) != 3 or parts[:2] != ["i2c", "baud"]:
-            raise CardError(f"i f: bad response {lines!r}")
-        return int(parts[2])
-
-    def i2c_release(self) -> list[str]:
-        return self._cmd("i q")
-
-    def fb_inject(self, pre_us: int, post_us: int = 0) -> list[str]:
-        """Hold the 1V8 FB injection for pre_us, then (post_us > 0) release
-        PEX_RST and keep injecting for post_us across the sense window."""
-        if not 0 <= pre_us <= 30_000_000:
-            raise ValueError("pre_us outside 0..30000000")
-        if not 0 <= post_us <= 30_000_000:
-            raise ValueError("post_us outside 0..30000000")
-        # The firmware replies only after pre + post have elapsed.
-        timeout = (pre_us + post_us) / 1e6 + 2.0
-        return self._cmd(f"k {pre_us} {post_us}", timeout=timeout)
-
-    def pex_inj(self, hold_us: int) -> list[str]:
-        """Hold the PEX_DVDD injection (GP5) without touching PEX_RST.
-        Current into TP514 lowers the U4 setpoint (475 ohm -> ~1.58 V)."""
-        if not 0 <= hold_us <= 30_000_000:
-            raise ValueError("hold_us outside 0..30000000")
-        return self._cmd(f"n {hold_us}", timeout=hold_us / 1e6 + 2.0)
-
-    def crowbar(self, delay_us: int, width_us: int, hold_us: int = 0) -> list[str]:
-        """Release PEX_RST, wait delay_us, crowbar PEX_DVDD for width_us, then
-        optionally hold the 1V8 droop for hold_us."""
-        if not 0 <= delay_us <= 30_000_000:
-            raise ValueError("delay_us outside 0..30000000")
-        if not 1 <= width_us <= 100_000:
-            raise ValueError("width_us outside 1..100000")
-        if not 0 <= hold_us <= 30_000_000:
-            raise ValueError("hold_us outside 0..30000000")
-        timeout = (delay_us + width_us + hold_us) / 1e6 + 2.0
-        return self._cmd(f"x {delay_us} {width_us} {hold_us}", timeout=timeout)
-
-    def rst_inj(self, delay_us: int, hold_us: int) -> list[str]:
-        """Release PEX_RST at nominal 1.8 V, then droop 1V8 after delay_us for
-        hold_us.  Places the falling edge at a known time after release."""
-        if not 0 <= delay_us <= 30_000_000:
-            raise ValueError("delay_us outside 0..30000000")
-        if not 0 <= hold_us <= 30_000_000:
-            raise ValueError("hold_us outside 0..30000000")
-        timeout = (delay_us + hold_us) / 1e6 + 2.0
-        return self._cmd(f"m {delay_us} {hold_us}", timeout=timeout)
 
     def bootsel(self) -> None:
         self._cmd("b")
@@ -416,7 +319,7 @@ def record_v0(card: Card, samples: int = 20, interval: float = 0.25,
               max_spread: int = 3) -> dict[str, Any]:
     """Sample the stock rail with the Pico not driving PEX_RST.
 
-    R972 must still be fitted, so `J` is the only way to get a booting card
+    R568 must still be fitted, so `J` is the only way to get a booting card
     with no stock slot.  The spread check rejects a rail that is still
     moving (GPU still booting, load-line settling).
     """
@@ -550,11 +453,6 @@ def _print(value: Any) -> None:
     print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
 
 
-def _int0(text: str) -> int:
-    """argparse type: decimal or 0x-prefixed integer."""
-    return int(text, 0)
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", default="/dev/ttyACM0")
@@ -584,34 +482,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pulses", type=int, default=3)
     p.add_argument("--delay", type=int, default=117)
     p.add_argument("--post", type=int, default=200)
-    p = sub.add_parser("runt")
-    p.add_argument("--a-ns", type=int, required=True)
-    p.add_argument("--b-ns", type=int, required=True)
-    p.add_argument("--c-ns", type=int, required=True)
-    p.add_argument("--n", type=int, default=1)
-    p = sub.add_parser("fb-inject", help="hold the 1V8 FB injection (k)")
-    p.add_argument("--pre-us", type=int, required=True,
-                   help="injection time before the PEX_RST release (0..30000000 us)")
-    p.add_argument("--post-us", type=int, default=0,
-                   help="with >0: release PEX_RST and keep injecting this long "
-                        "across the sense window, then restore")
-    p = sub.add_parser("rst-inj",
-                       help="release PEX_RST, then droop 1V8 after a delay (m)")
-    p.add_argument("--delay-us", type=int, required=True,
-                   help="time from release to the start of the droop (0..30000000)")
-    p.add_argument("--hold-us", type=int, required=True,
-                   help="droop hold time (0..30000000)")
-    p = sub.add_parser("crowbar",
-                       help="release PEX_RST, then crowbar PEX_DVDD (x)")
-    p.add_argument("--delay-us", type=int, required=True,
-                   help="time from release to the crowbar (0..30000000)")
-    p.add_argument("--width-us", type=int, required=True,
-                   help="crowbar width (1..100000)")
-    p.add_argument("--hold-us", type=int, default=0,
-                   help="optional 1V8 droop hold after the crowbar")
-    p = sub.add_parser("pex-inj",
-                       help="hold the PEX_DVDD injection (n); lowers U4 setpoint")
-    p.add_argument("--hold-us", type=int, required=True)
     p = sub.add_parser("rst-test",
                        help="verify PEX_RST reaches the card: hold -> config "
                             "all-ones, release+rescan -> card back")
@@ -620,17 +490,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--settle", type=float, default=1.2)
     p = sub.add_parser("trace")
     p.add_argument("--out", help="write header + samples as JSON")
-    p = sub.add_parser("i2c-scan", help="scan the VRM bus (read-only)")
-    p = sub.add_parser("i2c-read", help="read VRM registers (read-only)")
-    p.add_argument("--addr", type=_int0, required=True,
-                   help="7-bit address, e.g. 0x25")
-    p.add_argument("--reg", type=_int0, required=True,
-                   help="register byte, e.g. 0x00")
-    p.add_argument("--n", type=int, default=1, help="bytes 1..32")
-    p = sub.add_parser("i2c-baud", help="set the Pico's I2C clock")
-    p.add_argument("--hz", type=int, default=100000,
-                   choices=(100000, 400000, 1000000))
-    p = sub.add_parser("i2c-release", help="release the I2C pins")
     sub.add_parser("bootsel")
     p = sub.add_parser("record-v0")
     p.add_argument("--samples", type=int, default=20)
@@ -687,16 +546,6 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "glitch":
             _print(card.glitch(args.dip, args.pw, args.gap, args.pulses,
                                args.delay, args.post))
-        elif args.cmd == "runt":
-            _print(card.runt(args.a_ns, args.b_ns, args.c_ns, args.n))
-        elif args.cmd == "fb-inject":
-            _print(card.fb_inject(args.pre_us, args.post_us))
-        elif args.cmd == "pex-inj":
-            _print(card.pex_inj(args.hold_us))
-        elif args.cmd == "crowbar":
-            _print(card.crowbar(args.delay_us, args.width_us, args.hold_us))
-        elif args.cmd == "rst-inj":
-            _print(card.rst_inj(args.delay_us, args.hold_us))
         elif args.cmd == "rst-test":
             bdf = args.bdf
             if bdf is None:
@@ -772,15 +621,6 @@ def main(argv: list[str] | None = None) -> int:
                 _print(header)
                 for i in range(0, len(samples), 8):
                     print(" ".join(f"{v:03X}" for v in samples[i:i + 8]))
-        elif args.cmd == "i2c-scan":
-            _print({"addresses": card.i2c_scan()})
-        elif args.cmd == "i2c-read":
-            _print({"addr": args.addr, "reg": args.reg,
-                    "bytes": card.i2c_read(args.addr, args.reg, args.n)})
-        elif args.cmd == "i2c-baud":
-            _print({"baud": card.i2c_baud(args.hz)})
-        elif args.cmd == "i2c-release":
-            _print(card.i2c_release())
         elif args.cmd == "bootsel":
             card.bootsel()
             _print({"reboot": "bootsel"})

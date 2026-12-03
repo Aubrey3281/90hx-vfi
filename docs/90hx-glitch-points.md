@@ -1,47 +1,45 @@
-# 90HX glitch points
+# 90HX tap points (MSVDD PWMVID plan)
 
-- Target card: Manli 90HX three-fan
-- Design inferred: PG132 SKU 100 (3080 reference design)
-- Reference boardview: MSI GeForce RTX3080 MS-V389 Rev6.2
-- High similarity; a few non-critical areas do not match the physical card
-- All on the card back, PCIe edge up; the blue marks are all tap points
+Target: Manli 90HX three-fan, stock. All points are on the back of the card,
+PCIe edge up. The photos are from this card; use the meter to confirm each point
+before soldering.
 
-See [`90hx-pico2-injector.md`](90hx-pico2-injector.md) for full wiring, bill of materials, soldering order and power-up calibration; see [`90hx-goldilocks.md`](90hx-goldilocks.md) for goldilocks experiments.
-
-![Card-side tap points: PEX_RST, R972 / PWMVID (U812), GPU_NVVDD_SENSE and NVVDD](img/09_glitch_points.png)
+Wiring, BOM and the measurement gates: `90hx-msvdd-pwmvid-injector.md`.
 
 ## PEX_RST\*
 
-![PEX_RST\* net](img/01_pex_rst.png)
+![② Slot-side PEX_RST* pad: bare round pad beside U811 (red circle), PCIe gold fingers above](img/07_pex_rst_probe_pad_photo.jpg)
 
-- The strip above is PCIe
+- Slot-side `PEX_RST*` (CN5001 A11 net), 3.3 V push-pull, driven by the host.
+- The Pico drives it low or leaves it high-Z, never high.
 
-![② Slot-side PEX_RST\* tap point: bare round pad beside U811 (red circle), PCIe gold fingers above](img/07_pex_rst_probe_pad_photo.jpg)
+## Three-via row: TP510 / TP513 / TP512
 
-## R972 / PWMVID
+![TP513 = MSVDD_SENSE_GPU, the middle via of the row left of the screw hole](img/10_tp_row_photo.jpg)
 
-![uP9512P (U812) location](img/02_u812_up9512p_location.png)
+- One row of three vias left of the screw hole near the PCIe edge, 1.27 mm apart.
+- Left `TP510` = `GPU_NVVDD_SENSE` (about 0.746 V at idle), middle `TP513` =
+  `MSVDD_SENSE_GPU`, right `TP512` = `MSVDD_SENSE_RTN`.
+- Wire 3 solders to `TP513`; `TP512` is the return if a second ground wire is
+  added.
+- Confirm with the meter: `TP510` about 0.746 V at idle, `TP513` at MSVDD,
+  `TP512` at 0 V.
 
-![R972 pin2 net (to U812 pin39)](img/03_r972_pin2_to_u812_pin39.png)
+## R568 / U503 VID tap
 
-![Two pads remaining after R972 (0402 0Ω) removal (red circles): left is uP9512P-side pin2 (to U812 pin39), right is GPU-side pin1](img/06_r972_removed_photo.jpg)
+![R568 (0 Ohm) between R557 and R559, next to U503; the U503-side pad is the wire-1 point](img/11_r568_tap_photo.jpg)
 
-- Part: R972, 0Ω, 0402 (must be removed)
-- pin1 = `GPIO0_NVVDD_PWMVID` (right, GPU side, output)
-- pin2 = `PS_NVVDD_PWMVID_IN` (**optional**, left, to pin39, uP9512P VID input)
-- **1.8 V, not 3.3 V**
-
-## NVVDD
-
-- The strip above is PCIe
-- All equivalent; prefer GPU_NVVDD_SENSE, NVVDD may not match the 90HX
-
-![GPU_NVVDD_SENSE](img/04_gpu_nvvdd_sense.png)
-
-![③ GPU_NVVDD_SENSE tap point: leftmost of the three vias in a row right of the screw hole (red circle)](img/08_gpu_nvvdd_sense_photo.jpg)
-
-![NVVDD](img/05_nvvdd.png)
+- `U503` is the MSVDD controller (uP9512P class, back side, about 15.7 mm from
+  `U812` toward the PCIe edge). `R568` sits next to it, between `R557` (10 k to
+  1V8) and `R559` (10 k to GND).
+- `R568` pin 1 = GPU `GPIO28_MSVDD_PWM_VID`; pin 2 = `U503` pin 39.
+  Remove `R568` and solder wire 1 to pad 2 (the `U503` side).
+- Confirm before power-up: pad 2 is continuous to `U503` pin 39 / `R557` /
+  `R559`; pad 1 is open. Do not bridge the two pads.
+- The divider (1 k / 1.2 k) and the 100 Ohm series sit on the Pico-side
+  perfboard; only a wire lands on the card.
 
 ## GND
 
-- Omitted
+- Nearest screw hole or a large ground pad; confirm continuity to the PCIe
+  edge-finger ground with the meter.

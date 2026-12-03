@@ -119,53 +119,6 @@ class CommandFrameTest(unittest.TestCase):
             card.servo(812)
 
 
-class RuntTest(unittest.TestCase):
-    def test_runt_frame_and_echo(self):
-        card = make_card([
-            "runt done a=100 b=200 c=300 n=1 ameas=107 bmeas=207 cmeas=307 "
-            "rst=hz",
-            "ok",
-        ])
-        summary = card.runt(100, 200, 300)
-        self.assertEqual(card.link.writes, ["z 100 200 300 1"])
-        self.assertEqual(summary["a"], 100)
-        self.assertEqual(summary["n"], 1)
-        self.assertEqual(summary["ameas"], 107)
-        self.assertEqual(summary["rst"], "hz")
-
-    def test_runt_passes_n_and_echoes_clamped_values(self):
-        card = make_card([
-            "runt done a=0 b=100000000 c=100000000 n=16 ameas=0 "
-            "bmeas=100000007 cmeas=100000007 rst=hz",
-            "ok",
-        ])
-        summary = card.runt(-5, 200000000, 200000000, 99)
-        self.assertEqual(card.link.writes, ["z -5 200000000 200000000 99"])
-        self.assertEqual(summary["a"], 0)
-        self.assertEqual(summary["b"], 100000000)
-        self.assertEqual(summary["n"], 16)
-
-    def test_runt_missing_echo_field_raises(self):
-        card = make_card([
-            "runt done a=100 b=200 c=300 n=1 ameas=107 bmeas=207 rst=hz",
-            "ok",
-        ])
-        with self.assertRaises(pico_vid.CardError) as ctx:
-            card.runt(100, 200, 300)
-        self.assertIn("cmeas", str(ctx.exception))
-
-    def test_runt_calib_reports_held_reset(self):
-        card = make_card([
-            "runt done a=100 b=200 c=300 n=2 ameas=107 bmeas=0 cmeas=307 "
-            "rst=held",
-            "ok",
-        ])
-        summary = card.runt(100, 200, 300, 2)
-        self.assertEqual(card.link.writes, ["z 100 200 300 2"])
-        self.assertEqual(summary["rst"], "held")
-        self.assertEqual(summary["bmeas"], 0)
-
-
 class ErrorPathTest(unittest.TestCase):
     def test_firmware_err_line_raises(self):
         card = make_card(["err ccr-range 2..219"])
@@ -358,71 +311,6 @@ class CalibrationModeTest(unittest.TestCase):
         out = pico_vid.calibrate(card, 812, persist=True, settle=2.0)
         self.assertTrue(out["persisted"])
         self.assertEqual(card.link.writes[-1], "w")
-
-
-class I2CTest(unittest.TestCase):
-    def test_scan_parses_addresses(self):
-        card = make_card(["i2c scan: 20 25 5c", "ok"])
-        self.assertEqual(card.i2c_scan(), [0x20, 0x25, 0x5C])
-        self.assertEqual(card.link.writes, ["i s"])
-
-    def test_empty_scan(self):
-        card = make_card(["i2c scan:", "ok"])
-        self.assertEqual(card.i2c_scan(), [])
-        self.assertEqual(card.link.writes, ["i s"])
-
-    def test_read_frame_and_bytes(self):
-        card = make_card(["i2c ok 00 80", "ok"])
-        self.assertEqual(card.i2c_read(0x25, 0x00, 2), [0x00, 0x80])
-        self.assertEqual(card.link.writes, ["i r 25 00 2"])
-
-    def test_single_byte_read(self):
-        card = make_card(["i2c ok 24", "ok"])
-        self.assertEqual(card.i2c_read(0x25, 0x04), [0x24])
-        self.assertEqual(card.link.writes, ["i r 25 04 1"])
-
-    def test_baud_frame(self):
-        card = make_card(["i2c baud 400000", "ok"])
-        self.assertEqual(card.i2c_baud(400000), 400000)
-        self.assertEqual(card.link.writes, ["i f 400000"])
-
-    def test_release_frame(self):
-        card = make_card(["i2c released", "ok"])
-        self.assertEqual(card.i2c_release(), ["i2c released"])
-        self.assertEqual(card.link.writes, ["i q"])
-
-    def test_bus_low_raises(self):
-        card = make_card(["err i2c-bus-low"])
-        with self.assertRaises(pico_vid.CardError) as ctx:
-            card.i2c_scan()
-        self.assertIn("i2c-bus-low", str(ctx.exception))
-        self.assertEqual(card.link.writes, ["i s"])
-
-    def test_read_error_raises(self):
-        card = make_card(["err i2c -2"])
-        with self.assertRaises(pico_vid.CardError) as ctx:
-            card.i2c_read(0x25, 0x00, 4)
-        self.assertIn("i2c -2", str(ctx.exception))
-
-    def test_bad_usage_raises(self):
-        card = make_card(["err usage i s | i r <addr> <reg> <n> "
-                          "| i f <hz> | i q"])
-        with self.assertRaises(pico_vid.CardError):
-            card.i2c_release()  # any command surfaces the err line
-
-    def test_address_and_length_validated_before_send(self):
-        for args in ((0x07, 0x00, 1), (0x80, 0x00, 1), (0x25, 0x100, 1),
-                     (0x25, 0x00, 0), (0x25, 0x00, 33)):
-            card = make_card([])
-            with self.assertRaises(ValueError):
-                card.i2c_read(*args)
-            self.assertEqual(card.link.writes, [])
-
-    def test_baud_validated_before_send(self):
-        card = make_card([])
-        with self.assertRaises(ValueError):
-            card.i2c_baud(12345)
-        self.assertEqual(card.link.writes, [])
 
 
 if __name__ == "__main__":

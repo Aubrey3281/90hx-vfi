@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Grid campaign for the 90HX PWMVID injector.
+"""Grid campaign for the 90HX MSVDD PWMVID injector.
 
 Default is a dry run: the attempt plan is written as JSONL and no serial port
 or BAR0 is opened.  `--execute` is required to touch hardware.
 
-Each attempt issues one firmware glitch (`g`), then classifies the card with
-scripts/glitch/ga102_classify.py and appends one JSON line to --log.  The run
-stops on the first goldilocks verdict.
+Each attempt issues one firmware glitch (`g`) on the MSVDD PWMVID input, then
+classifies the card with scripts/glitch/ga102_classify.py and appends one JSON
+line to --log (default artifacts/90hx/msvdd_pwmvid_attempts.jsonl).  The row
+also carries FUSECTRL so a shot whose sense did not run is not counted.  The
+run stops on the first goldilocks verdict.
 """
 from __future__ import annotations
 
@@ -28,6 +30,8 @@ from pico_vid import CCR_MAX, CCR_MIN, Card, open_card  # noqa: E402
 DEFAULT_GAP = 50
 DEFAULT_PULSES = 3
 DEFAULT_POST = 200
+DEFAULT_LOG = Path(__file__).resolve().parents[2] / "artifacts" / "90hx" / \
+    "msvdd_pwmvid_attempts.jsonl"
 
 
 def build_grid(deltas: list[int], pws: list[int], delays: list[int],
@@ -92,7 +96,7 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
     driver = Path(f"/sys/bus/pci/devices/{bdf}/driver")
     if driver.is_symlink():
         raise SystemExit(f"{bdf} has {driver.resolve().name} bound; unbind and "
-                         "disable the boot-time GPU stack first (doc §7.3)")
+                         "disable the boot-time GPU stack first (injector document §11)")
     status = card.status()
     if status.get("mode") != "normal":
         raise SystemExit(
@@ -135,6 +139,7 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
                     "delay": item["delay"], "dip_ccr": dip,
                     "pci_link": False, "goldilocks": False,
                     "failing": ["pci_link"], "error": str(exc),
+                    "fusectrl": None, "fusectrl_idle": None,
                     **_effective_fields(echo),
                 }
                 rows.append(row)
@@ -155,6 +160,8 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
             "crc_status": verdict.get("crc_status"),
             "crc_h0": verdict["crc_h0"],
             "plm_fusectrl": verdict["plm_fusectrl"],
+            "fusectrl": verdict.get("fusectrl"),
+            "fusectrl_idle": verdict.get("fusectrl_idle"),
             "goldilocks": verdict["goldilocks"],
             "failing": verdict["failing"],
             **_effective_fields(echo),
@@ -162,6 +169,10 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
         _write_rows(log_path, [row], mode="a")
+        if verdict.get("fusectrl_idle") is False:
+            print(f"WARN attempt {attempt}: FUSECTRL="
+                  f"0x{verdict['fusectrl']:08X} is not IDLE; sense did not run",
+                  flush=True)
         if verdict["goldilocks"]:
             break
     return rows
@@ -195,19 +206,21 @@ def main(argv: list[str] | None = None) -> int:
                       args.budget)
     if not plan:
         raise SystemExit("empty plan")
+    log = args.log or (str(DEFAULT_LOG) if args.execute else None)
 
     if not args.execute:
-        rows = dry_run(plan, args.stock_ccr, args.log)
+        rows = dry_run(plan, args.stock_ccr, log)
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
         return 0
 
     if not args.bdf:
         raise SystemExit("--execute requires --bdf")
+    print(f"log {log}", flush=True)
     card = open_card(args.port)
     try:
         run_live(card, args.bdf, plan, args.gap, args.pulses, args.post,
-                 args.log)
+                 log)
     finally:
         card.close()
     return 0
