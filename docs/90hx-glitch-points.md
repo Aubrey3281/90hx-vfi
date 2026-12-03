@@ -35,16 +35,7 @@ Wiring, BOM and the measurement gates: `90hx-msvdd-fb-injector.md`.
 - The series chain (22 k / diode / 33 k + pot) sits on the Pico-side perfboard;
   only a wire lands on the card.
 
-![待补：③ 焊在 TP513 上的照片](img/12_tp513_probe_photo.jpg)
-
 ## GND
 
 - Nearest screw hole or a large ground pad; confirm continuity to the PCIe
   edge-finger ground with the meter.
-
-## Photos still to take
-
-| File | What it must show |
-|---|---|
-| `img/12_tp513_probe_photo.jpg` | ③ soldered to the middle via, strain relief visible |
-| `img/13_fb_inject_wiring_photo.jpg` | the perfboard with D1 / R1 / C1 / R2 / RV1 and their labels |
