@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 540" width="1000" height="540" font-family="'HarmonyOS Sans SC','Noto Sans CJK SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img" aria-label="90HX tap map: three-via row near the PCIe edge, U503 and the FB resistors in the VRM zone">
+  <text x="500" y="26" text-anchor="middle" font-size="17" font-weight="700" fill="currentColor">90HX 取点位置图（板图：MSI MS-V389 Rev6.2；实卡请用万用表复核）</text>
+
+  <!-- card outline -->
+  <rect x="40" y="60" width="300" height="450" rx="8" fill="none" stroke="var(--border)" stroke-width="1.5"/>
+  <text x="190" y="84" text-anchor="middle" font-size="13" fill="var(--muted)">卡背示意（PCIe 金手指在下）</text>
+  <rect x="60" y="430" width="260" height="14" fill="none" stroke="var(--border)"/>
+  <text x="190" y="422" text-anchor="middle" font-size="12" fill="var(--muted)">PCIe 金手指</text>
+  <rect x="70" y="360" width="34" height="60" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+  <text x="87" y="352" text-anchor="middle" font-size="11" fill="var(--accent)">TP 排</text>
+  <rect x="230" y="140" width="70" height="120" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+  <text x="265" y="132" text-anchor="middle" font-size="11" fill="var(--accent)">VRM 区</text>
+  <line x1="104" y1="390" x2="230" y2="230" stroke="var(--accent)" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="168" y="300" text-anchor="middle" font-size="11" fill="var(--muted)">相对位置仅示意</text>
+
+  <!-- via row inset -->
+  <text x="380" y="80" font-size="14" font-weight="700" fill="currentColor">三点过孔排（放大，1.27 mm 间距）</text>
+  <circle cx="420" cy="130" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <circle cx="460" cy="130" r="9" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <circle cx="500" cy="130" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <text x="420" y="160" text-anchor="middle" font-size="12" fill="currentColor">TP510</text>
+  <text x="420" y="176" text-anchor="middle" font-size="11" fill="var(--muted)">NVVDD sense</text>
+  <text x="460" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent)">TP513</text>
+  <text x="460" y="176" text-anchor="middle" font-size="11" fill="var(--accent)">MSVDD sense ③</text>
+  <text x="500" y="160" text-anchor="middle" font-size="12" fill="currentColor">TP512</text>
+  <text x="500" y="176" text-anchor="middle" font-size="11" fill="var(--muted)">MSVDD 回流</text>
+  <text x="380" y="205" font-size="11" fill="var(--muted)">在螺丝孔左侧、靠金手指一侧的一排三个过孔</text>
+
+  <!-- VRM zoom -->
+  <text x="380" y="250" font-size="14" font-weight="700" fill="currentColor">VRM 区放大（U503 与 FB）</text>
+  <rect x="380" y="266" width="590" height="250" rx="6" fill="none" stroke="var(--border)"/>
+  <rect x="600" y="330" width="120" height="70" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+  <text x="660" y="358" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">U503</text>
+  <text x="660" y="376" text-anchor="middle" font-size="11" fill="var(--accent)">pin 31 FB（右侧边）</text>
+  <text x="660" y="392" text-anchor="middle" font-size="10" fill="var(--muted)">QFN-40</text>
+  <rect x="600" y="430" width="120" height="50" rx="4" fill="none" stroke="var(--border)"/>
+  <text x="660" y="452" text-anchor="middle" font-size="12" fill="currentColor">U812 (NVVDD)</text>
+  <text x="660" y="468" text-anchor="middle" font-size="10" fill="var(--muted)">已有照片 02</text>
+
+  <circle cx="780" cy="340" r="5" fill="var(--accent)"/>
+  <text x="792" y="344" font-size="11" fill="var(--accent)">R561.2（FB 焊盘）</text>
+  <circle cx="780" cy="370" r="5" fill="var(--accent)"/>
+  <text x="792" y="374" font-size="11" fill="var(--accent)">R1940.1（FB 焊盘）</text>
+  <circle cx="780" cy="300" r="5" fill="currentColor"/>
+  <text x="792" y="304" font-size="11" fill="currentColor">R568 (GPIO28 → VID)</text>
+  <circle cx="890" cy="300" r="5" fill="currentColor"/>
+  <text x="902" y="304" font-size="11" fill="currentColor">R557/R559 10k</text>
+
+  <text x="400" y="500" font-size="11" fill="var(--muted)">U503 在 U812 上方约 15.7 mm（朝金手指方向）；pin 30 COMP 与 pin 32 FBRTN 与 FB 相邻，不可碰。</text>
+</svg>

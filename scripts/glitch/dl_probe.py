@@ -9,6 +9,7 @@ Usage:
   dl_probe.py m <delay_us> <hold_us>   # release-then-droop (m)
   dl_probe.py hold <seconds>           # plain hold, no injection
 """
+import glob
 import os
 import struct
 import sys
@@ -18,16 +19,35 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pico_vid  # noqa: E402
 
-RP = '0000:00:01.0'
-BDF = '0000:01:00.0'
+SYSFS = '/sys/bus/pci/devices'
 
 
-def _cap(cfg):
-    fd = os.open(cfg, os.O_RDONLY)
-    try:
-        data = os.pread(fd, 256, 0)
-    finally:
-        os.close(fd)
+def find_card():
+    """BDF of the answering 10de:220d card."""
+    for cfg in sorted(glob.glob(os.path.join(SYSFS, '*', 'config'))):
+        bdf = cfg.split('/')[-2]
+        try:
+            with open(cfg, 'rb', buffering=0) as fh:
+                head = fh.read(4)
+            with open(os.path.join(SYSFS, bdf, 'vendor')) as fh:
+                vendor = fh.read().strip()
+            with open(os.path.join(SYSFS, bdf, 'device')) as fh:
+                device = fh.read().strip()
+        except OSError:
+            continue
+        if head not in (b'', b'\xff\xff\xff\xff') and \
+                vendor == '0x10de' and device == '0x220d':
+            return bdf
+    return None
+
+
+def root_port(bdf):
+    """BDF of the root port above the card (sysfs parent of the endpoint)."""
+    real = os.path.realpath(os.path.join(SYSFS, bdf))
+    return os.path.basename(os.path.dirname(real))
+
+
+def capability_offset(data):
     off = data[0x34] & 0xfc
     for _ in range(30):
         if off == 0 or off + 2 > len(data):
@@ -38,21 +58,34 @@ def _cap(cfg):
     return None
 
 
-CAP = _cap(f'/sys/bus/pci/devices/{RP}/config')
+def make_dl(rp):
+    with open(os.path.join(SYSFS, rp, 'config'), 'rb', buffering=0) as fh:
+        data = fh.read(256)
+    cap = capability_offset(data)
+    if cap is None:
+        raise SystemExit(f'{rp}: no PCIe capability; pass a PEG-slot card')
 
+    def dl():
+        fd = os.open(os.path.join(SYSFS, rp, 'config'), os.O_RDONLY)
+        try:
+            w = struct.unpack('<H', os.pread(fd, 2, cap + 0x12))[0]
+        finally:
+            os.close(fd)
+        return (w >> 13) & 1
 
-def dl():
-    fd = os.open(f'/sys/bus/pci/devices/{RP}/config', os.O_RDONLY)
-    try:
-        w = struct.unpack('<H', os.pread(fd, 2, CAP + 0x12))[0]
-    finally:
-        os.close(fd)
-    return (w >> 13) & 1
+    return dl
 
 
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
+    bdf = find_card()
+    if bdf is None:
+        raise SystemExit('no answering 10de:220d card')
+    rp = root_port(bdf)
+    dl = make_dl(rp)
+    print(f'card {bdf} root port {rp}', flush=True)
+
     card = pico_vid.open_card('/dev/ttyACM0')
     cmd = sys.argv[1]
     card.hold()

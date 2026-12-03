@@ -1,5 +1,5 @@
 /*
- * Board header for the RP2350B (QFN-80) PWMVID injector, 16 MiB QSPI flash.
+ * Board header for the RP2350B (QFN-80) MSVDD FB injector, 16 MiB QSPI flash.
  *
  * Pins are defined in firmware/90hx/board.h; this header only tells the SDK
  * which package variant and flash size to build for.  It exists so the build

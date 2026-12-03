@@ -1,47 +1,59 @@
-# 90HX glitch points
+# 90HX tap points (MSVDD FB plan)
 
-- Target card: Manli 90HX three-fan
-- Design inferred: PG132 SKU 100 (3080 reference design)
-- Reference boardview: MSI GeForce RTX3080 MS-V389 Rev6.2
-- High similarity; a few non-critical areas do not match the physical card
-- All on the card back, PCIe edge up; the blue marks are all tap points
+Target: Manli 90HX three-fan, stock. All points are on the back of the card,
+PCIe edge up. Positions come from the MSI MS-V389 Rev6.2 boardview; verify each
+one on the card before soldering.
 
-See [`90hx-pico2-injector.md`](90hx-pico2-injector.md) for full wiring, bill of materials, soldering order and power-up calibration; see [`90hx-goldilocks.md`](90hx-goldilocks.md) for goldilocks experiments.
-
-![Card-side tap points: PEX_RST, R972 / PWMVID (U812), GPU_NVVDD_SENSE and NVVDD](img/09_glitch_points.png)
+Wiring, BOM and the measurement gates: `90hx-msvdd-fb-injector.md`.
 
 ## PEX_RST\*
 
-![PEX_RST\* net](img/01_pex_rst.png)
+![PEX_RST* net](img/01_pex_rst.png)
 
-- The strip above is PCIe
+![② Slot-side PEX_RST* pad: bare round pad beside U811 (red circle), PCIe gold fingers above](img/07_pex_rst_probe_pad_photo.jpg)
 
-![② Slot-side PEX_RST\* tap point: bare round pad beside U811 (red circle), PCIe gold fingers above](img/07_pex_rst_probe_pad_photo.jpg)
+- Slot-side `PEX_RST*` (CN5001 A11 net), 3.3 V push-pull, driven by the host.
+- The Pico drives it low or leaves it high-Z, never high.
 
-## R972 / PWMVID
+## Three-via row: TP510 / TP513 / TP512
 
-![uP9512P (U812) location](img/02_u812_up9512p_location.png)
+![Board map: via row, VRM zone, U503](img/90hx-msvdd-tap-map.svg)
 
-![R972 pin2 net (to U812 pin39)](img/03_r972_pin2_to_u812_pin39.png)
+- One row of three vias left of the screw hole near the PCIe edge, 1.27 mm apart.
+- Left `TP510` = `GPU_NVVDD_SENSE` (about 0.746 V at idle), middle `TP513` =
+  `MSVDD_SENSE_GPU`, right `TP512` = `MSVDD_SENSE_RTN`.
+- ③ solders to `TP513`; `TP512` is the return if a second ground wire is added.
 
-![Two pads remaining after R972 (0402 0Ω) removal (red circles): left is uP9512P-side pin2 (to U812 pin39), right is GPU-side pin1](img/06_r972_removed_photo.jpg)
+![待补：TP510/TP513/TP512 照片](img/10_tp_row_photo.jpg)
 
-- Part: R972, 0Ω, 0402 (must be removed)
-- pin1 = `GPIO0_NVVDD_PWMVID` (right, GPU side, output)
-- pin2 = `PS_NVVDD_PWMVID_IN` (**optional**, left, to pin39, uP9512P VID input)
-- **1.8 V, not 3.3 V**
+## U503 FB tap
 
-## NVVDD
+- `U503` is the MSVDD controller (uP9512P class, back side, about 15.7 mm from
+  `U812` toward the PCIe edge).
+- FB is pin 31. Solder the injection wire to `R561.2` or `R1940.1` (both on the
+  FB net) or to pin 31 itself. Pins 30 (COMP) and 32 (FBRTN) are adjacent.
+- The series chain (22 k / diode / 33 k + pot) sits on the Pico-side perfboard;
+  only a wire lands on the card.
 
-- The strip above is PCIe
-- All equivalent; prefer GPU_NVVDD_SENSE, NVVDD may not match the 90HX
+![待补：U503 与 R561/R1940 位置](img/11_u503_fb_tap_photo.jpg)
 
-![GPU_NVVDD_SENSE](img/04_gpu_nvvdd_sense.png)
-
-![③ GPU_NVVDD_SENSE tap point: leftmost of the three vias in a row right of the screw hole (red circle)](img/08_gpu_nvvdd_sense_photo.jpg)
-
-![NVVDD](img/05_nvvdd.png)
+![待补：③ 焊在 TP513 上的照片](img/12_tp513_probe_photo.jpg)
 
 ## GND
 
-- Omitted
+- Nearest screw hole or a large ground pad; confirm continuity to the PCIe
+  edge-finger ground with the meter.
+
+## Photos still to take
+
+| File | What it must show |
+|---|---|
+| `img/10_tp_row_photo.jpg` | the three via row with the screw hole and the PCIe edge in frame, labels for TP510 / TP513 / TP512 |
+| `img/11_u503_fb_tap_photo.jpg` | `U503` with pin 1 orientation visible, and `R561` / `R1940` marked |
+| `img/12_tp513_probe_photo.jpg` | ③ soldered to the middle via, strain relief visible |
+| `img/13_fb_inject_wiring_photo.jpg` | the perfboard with D1 / R1 / C1 / R2 / RV1 and their labels |
+
+`img/01_pex_rst.png`, `img/02_u812_up9512p_location.png` and
+`img/07_pex_rst_probe_pad_photo.jpg` are the existing boardview crops/photos; the
+overview photo `09_glitch_points.png` belonged to the NVVDD plan and is not part
+of this branch.

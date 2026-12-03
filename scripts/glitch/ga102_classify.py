@@ -7,7 +7,7 @@ Checks, per docs/90hx-ga102-fuse-rescan.md:
     DISABLE_SW_OVERRIDE_STATUS (0x820084) bit0 == 0
     CRC_STATUS (0x820070) H0 nibble == 5      # 0x4555 -> H0 = bits[7:4]
     PLM_FUSECTRL (0x8200F8) == 0xFFFFFFFF
-    PCIe link readable (BAR0/PMC_BOOT_0 read succeeded)
+    PCIe link up (config header readable, current_link_speed not "Unknown")
 
   burn readiness (reported separately, not part of `goldilocks`):
     the 16 security aliases derived from OTP row0/row1 read 0, and
@@ -133,7 +133,9 @@ def classify_values(dsov: int, crc: int, plm: int, link: bool = True,
     h0 = (crc >> 4) & 0xF
     h1 = crc & 0xF
     checks = {
-        "dsov_zero": (dsov & 1) == 0,
+        # An unreadable BAR0 returns 0xFFFFFFFx / 0xBADF1020, whose bit0 is
+        # clear; only a real 0 may report the window.
+        "dsov_zero": dsov == 0,
         "crc_h0_5": h0 == 5,
         "plm_fusectrl_all_ones": (plm & 0xFFFFFFFF) == 0xFFFFFFFF,
         "pci_link": bool(link),
@@ -163,6 +165,7 @@ def classify_values(dsov: int, crc: int, plm: int, link: bool = True,
             burn_ready = all(checks.values()) and all(burn_checks.values())
     return {
         "dsov": dsov,
+        "dsov_valid": dsov in (0, 1),
         "crc_status": crc,
         "crc_h0": h0,
         "crc_h1": h1,
@@ -253,6 +256,25 @@ def _load_scan_module():
     return mod
 
 
+def live_link(sysdir: str) -> bool:
+    """True when the endpoint answers config space and reports a link speed.
+
+    A card held in reset reads all-ones; a dropped link reports 'Unknown' or
+    is unreadable.  This is the endpoint side of the link, not DLActive.
+    """
+    try:
+        with open(os.path.join(sysdir, "config"), "rb", buffering=0) as fh:
+            if fh.read(4) in (b"", b"\xff\xff\xff\xff"):
+                return False
+    except OSError:
+        return False
+    try:
+        speed = Path(sysdir, "current_link_speed").read_text().strip()
+    except OSError:
+        return True
+    return speed not in ("", "Unknown")
+
+
 def classify_bdf(bdf: str | None = None, force: bool = False) -> dict[str, Any]:
     """Read the four registers from a live card.  Requires root for BAR0."""
     scan = _load_scan_module()
@@ -291,7 +313,8 @@ def classify_bdf(bdf: str | None = None, force: bool = False) -> dict[str, Any]:
     finally:
         bar.close()
 
-    result = classify_values(dsov, crc, plm, link=True, aliases=aliases,
+    result = classify_values(dsov, crc, plm, link=live_link(sysdir),
+                             aliases=aliases,
                              wdata_wr_secure=wdata, sbfe=sbfe)
     driver_link = os.path.join(sysdir, "driver")
     driver = os.path.basename(os.path.realpath(driver_link)) \

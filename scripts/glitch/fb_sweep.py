@@ -1,35 +1,53 @@
 #!/usr/bin/env python3
-"""1V8 FB-injection sweep for the 90HX.
+"""MSVDD FB-injection sweep for the 90HX.
 
-Per shot: hold PEX_RST (verified dead), inject (pre_us), release PEX_RST and
-keep injecting (post_us) across the fuse sense window, then classify.
+Per shot: hold PEX_RST (verified dead), inject for pre_us, release PEX_RST and
+keep injecting for post_us across the fuse sense window, then classify.
 
 The preflight and the per-shot check refuse to inject unless PEX_RST is
-actually asserted: a broken ② probe would otherwise lower 1V8 while the GPU
-is running.
+actually asserted: a broken ② probe would otherwise lower MSVDD while the GPU
+is running.  A shot is only counted when the fuse controller is back in IDLE
+afterwards; a rail that stays at 0 means a UVP/OVP latch, which needs a power
+cycle, so the run stops.
+
+`--plan static` is a batch of soak shots (`post_us = 0`) for meter readings of
+the depth; each `k` overwrites the capture ring, so fall-time traces are taken
+one shot at a time (`pico_vid.py fb-inject` + `trace`, t0 = injection start).
+`--plan sweep` is the grid that can open a window.
+
+Hardware, depth calibration and the fall-time measurement are in
+docs/90hx-msvdd-fb-injector.md.
 
 Exit codes:
   0 goldilocks (dsov=0, crc_h0=5, plm all ones, link up)
   1 dsov=0 but not a clean window (report, do not arm)
-  2 blocked: PEX_RST not effective, driver bound, or link unrecoverable
+  2 blocked: PEX_RST not effective, driver bound, rail latched, fuse
+    controller not IDLE, or link unrecoverable
   4 plan exhausted without a hit
 """
 import argparse
+import importlib.util
 import json
 import os
-import struct
 import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pico_vid            # noqa: E402
 import ga102_classify      # noqa: E402
 
+ROOT = Path(HERE).resolve().parent.parent
+SCAN_SCRIPT = ROOT / 'scan' / 'ga102_row_dump.py'
+LOG = str(ROOT.parent / 'artifacts' / '90hx' / 'msvdd_fb_sweep.jsonl')
+RAIL = 'msvdd_fb'
+FUSE_CTRL = 0x00820000
+FUSE_CTRL_IDLE = 0xE0040000
+
 BDF = '0000:01:00.0'  # updated at startup by find_card()
 PORT = '/dev/ttyACM0'
-LOG = os.path.join(HERE, '..', '..', 'artifacts', '90hx', 'fb_sweep.jsonl')
 CFG = f'/sys/bus/pci/devices/{BDF}/config'
 
 
@@ -56,8 +74,8 @@ def find_card():
     return BDF
 
 
-def log(obj):
-    with open(LOG, 'a') as fh:
+def log(obj, path=None):
+    with open(path or LOG, 'a') as fh:
         fh.write(json.dumps(dict(obj, utc=datetime.now(timezone.utc).isoformat()),
                             ensure_ascii=False) + '\n')
 
@@ -72,6 +90,21 @@ def rescan():
 
 def classify():
     return ga102_classify.classify_bdf(BDF)
+
+
+def fusectrl():
+    """FUSECTRL (0x820000): IDLE reads 0xE0040000 after a completed sense."""
+    spec = importlib.util.spec_from_file_location('ga102_row_dump', SCAN_SCRIPT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f'cannot load {SCAN_SCRIPT}')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    sysdir = f'/sys/bus/pci/devices/{BDF}'
+    bar = mod.Bar0(os.path.join(sysdir, 'resource0'), readonly=True)
+    try:
+        return int(bar.rd(FUSE_CTRL))
+    finally:
+        bar.close()
 
 
 def cfg_dead():
@@ -143,6 +176,7 @@ def preflight(card):
 
 
 def recover(card):
+    """Release and rescan only: `pulse` would reset a window that just opened."""
     for attempt in range(4):
         try:
             card.release()
@@ -156,39 +190,27 @@ def recover(card):
         except BaseException as exc:
             print(f'recover {attempt}: {type(exc).__name__}: {str(exc)[:70]}',
                   flush=True)
-            try:
-                card.pulse()
-            except Exception:
-                pass
     return None
 
 
-def build_plan(name):
+def parse_us_list(text):
+    values = [int(tok, 0) for tok in str(text).replace(' ', '').split(',') if tok]
+    if not values:
+        raise SystemExit('empty microsecond list')
+    for v in values:
+        if not 0 <= v <= 30_000_000:
+            raise SystemExit(f'{v} outside 0..30000000 us')
+    return values
+
+
+def build_plan(name, pres, posts):
     shots = []
     if name == 'static':
-        for pre in (2000000,):
-            shots.append(dict(stage=name, pre=pre, post=0))
-    elif name == 'static3':
-        for _ in range(3):
-            shots.append(dict(stage=name, pre=2000000, post=0, gap=2.0))
-    elif name == 'coarse':
-        # pre=0: injection starts at release; pre>=200ms: the rail is already
-        # lowered before release.
-        for pre in (0, 500, 1000, 2000, 5000, 10000, 20000, 50000,
-                    200000, 2000000):
-            for post in (500, 1000, 1500, 2000, 3000, 5000):
-                shots.append(dict(stage=name, pre=pre, post=post))
-    elif name == 'postfine':
-        # rail already lowered before release; injection ends at release+post.
-        for post in range(50, 2001, 50):
-            shots.append(dict(stage=name, pre=2000000, post=post))
-    elif name == 'prefine':
-        # injection starts at release-delay and lasts post=2 ms after release.
-        for pre in range(0, 2001, 50):
-            shots.append(dict(stage=name, pre=pre, post=2000))
-    elif name == 'pilot':
-        for pre in (0, 10000, 2000000):
-            for post in (500, 2000, 5000):
+        for pre in pres:
+            shots.append(dict(stage=name, pre=pre, post=0, gap=0.5))
+    elif name == 'sweep':
+        for pre in pres:
+            for post in posts:
                 shots.append(dict(stage=name, pre=pre, post=post))
     else:
         raise SystemExit(f'unknown plan {name}')
@@ -201,9 +223,18 @@ def main():
     CFG = f'/sys/bus/pci/devices/{BDF}/config'
     print('card', BDF, flush=True)
     ap = argparse.ArgumentParser()
-    ap.add_argument('--plan', required=True)
-    ap.add_argument('--settle', type=float, default=0.05)
+    ap.add_argument('--plan', required=True, choices=('static', 'sweep'))
+    ap.add_argument('--pre', required=True,
+                    help='comma list of injection times before the release, us')
+    ap.add_argument('--post', default='100,200,500',
+                    help='comma list of post-release injection times, us '
+                         '(sweep only)')
+    ap.add_argument('--note', default='', help='free-text tag, e.g. pot setting')
+    ap.add_argument('--settle', type=float, default=2.0,
+                    help='seconds from injection end to the fuse-controller '
+                         'read and classify (rail recovery + fuse busy)')
     ap.add_argument('--max-shots', type=int, default=0)
+    ap.add_argument('--log', default=LOG)
     ap.add_argument('--skip-preflight', action='store_true',
                     help='only for bench tests with no card attached')
     args = ap.parse_args()
@@ -211,20 +242,24 @@ def main():
     if pico_vid.bound_driver():
         print('BLOCKED: 10de:220d has a driver bound', flush=True)
         return 2
-    plan = build_plan(args.plan)
+    plan = build_plan(args.plan, parse_us_list(args.pre),
+                      parse_us_list(args.post))
     if args.max_shots:
         plan = plan[:args.max_shots]
     card = pico_vid.open_card(PORT)
     st = card.status()
     print('start', args.plan, json.dumps(st), 'shots', len(plan), flush=True)
-    if st.get('mode') != 'normal' or st.get('flash') != 'valid' or \
-            st.get('rst') != 'hz':
-        print('BLOCKED: Pico not in normal/valid/hz', flush=True)
+    if st.get('rst') != 'hz':
+        print('BLOCKED: Pico is holding PEX_RST low', flush=True)
+        return 2
+    rail0 = card.adc()['avg']
+    if rail0 == 0:
+        print('BLOCKED: rail reads 0 (③ not on TP513 or card off)', flush=True)
         return 2
     if not args.skip_preflight and not preflight(card):
         return 2
-    log({'event': 'start', 'plan': args.plan, 'status': st,
-         'shots': len(plan)})
+    log({'event': 'start', 'plan': args.plan, 'status': st, 'rail': RAIL,
+         'rail0': rail0, 'note': args.note, 'shots': len(plan)}, args.log)
 
     for n, shot in enumerate(plan, 1):
         try:
@@ -232,13 +267,13 @@ def main():
             if not wait_dead():
                 print('BLOCKED: PEX_RST low did not take effect before '
                       'injection (② probe); stopping', flush=True)
-                log({'event': 'BLOCKED', 'shot': shot,
-                     'reason': 'pex_rst_not_effective'})
+                log({'event': 'BLOCKED', 'shot': shot, 'rail': RAIL,
+                     'reason': 'pex_rst_not_effective'}, args.log)
                 return 2
             echo = card.fb_inject(shot['pre'], shot['post'])
         except BaseException as exc:
-            log({'event': 'inject_error', 'shot': shot,
-                 'error': f'{type(exc).__name__}: {exc}'})
+            log({'event': 'inject_error', 'shot': shot, 'rail': RAIL,
+                 'error': f'{type(exc).__name__}: {exc}'}, args.log)
             print(f'inject error: {type(exc).__name__}: {exc}', flush=True)
             try:
                 card.close()
@@ -252,7 +287,8 @@ def main():
                 return 2
             continue
         if shot['post'] == 0:
-            log({'event': 'static', 'shot': shot, 'echo': echo})
+            log({'event': 'static', 'shot': shot, 'echo': echo,
+                 'rail': RAIL, 'note': args.note}, args.log)
             print('static', json.dumps(echo), flush=True)
             gap = shot.get('gap', 0)
             if gap:
@@ -260,6 +296,19 @@ def main():
             continue
         if args.settle:
             time.sleep(args.settle)
+        adc_after = card.adc()['avg']
+        if adc_after == 0:
+            log({'event': 'BLOCKED', 'shot': shot, 'rail': RAIL,
+                 'reason': 'rail_zero', 'adc_after': adc_after}, args.log)
+            print('BLOCKED: MSVDD reads 0 after the shot (UVP/OVP latch?); '
+                  'power-cycle the host and check the pot setting', flush=True)
+            return 2
+        try:
+            fctrl = fusectrl()
+        except BaseException as exc:
+            print(f'fuse-controller read failed ({type(exc).__name__}: {exc})',
+                  flush=True)
+            fctrl = None
         try:
             v = classify()
         except BaseException as exc:
@@ -267,17 +316,25 @@ def main():
                   flush=True)
             v = recover(card)
             if v is None:
-                log({'event': 'BLOCKED', 'shot': shot,
-                     'error': f'{type(exc).__name__}: {exc}'})
+                log({'event': 'BLOCKED', 'shot': shot, 'rail': RAIL,
+                     'error': f'{type(exc).__name__}: {exc}'}, args.log)
                 print('BLOCKED: link unrecoverable without power cycle',
                       flush=True)
                 return 2
-        row = {'event': 'shot', 'n': n, **shot, 'echo': echo,
+        idle = fctrl == FUSE_CTRL_IDLE
+        row = {'event': 'shot', 'n': n, 'rail': RAIL, 'note': args.note,
+               **shot, 'echo': echo, 'adc_after': adc_after,
+               'fusectrl': fctrl, 'fusectrl_idle': idle,
                'dsov': v['dsov'], 'crc_status': v['crc_status'],
                'crc_h0': v['crc_h0'], 'plm_fusectrl': v['plm_fusectrl'],
                'goldilocks': v['goldilocks'], 'failing': v['failing'],
                'driver': v.get('driver')}
-        log(row)
+        log(row, args.log)
+        if not idle:
+            print('BLOCKED: fuse controller not IDLE '
+                  f'(0x{(fctrl or 0):08X}); the shot is not interpretable',
+                  flush=True)
+            return 2
         if v['goldilocks']:
             print('GOLDILOCKS ' + json.dumps(row), flush=True)
             return 0

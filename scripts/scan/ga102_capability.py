@@ -509,7 +509,7 @@ def format_full(report, source=None, color=True):
     caveat = ("caveat  : fuse-level arithmetic only; board fit (memory chips, engines, "
               "connectors) is not checked.")
     if is_90hx:
-        caveat += " Goldilocks window: README; docs/90hx-goldilocks.md 3."
+        caveat += " Goldilocks window: not hit; docs/90hx-msvdd-fb-injector.md 12."
     out.append(textwrap.fill(caveat, width=100, subsequent_indent="          "))
 
     for name in CHART_ORDER:

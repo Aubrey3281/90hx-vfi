@@ -46,21 +46,18 @@ class DriverGateTest(unittest.TestCase):
         self.assertTrue(pico_vid.driver_gate("status", "nvidia"))
 
     def test_unbound_allows_everything(self):
-        self.assertTrue(pico_vid.driver_gate("record-v0", None))
+        self.assertTrue(pico_vid.driver_gate("fb-inject", None))
 
-    def test_bound_glitch_refused_by_default(self):
-        self.assertFalse(pico_vid.driver_gate("glitch", "nvidia"))
+    def test_bound_injection_refused_by_default(self):
+        self.assertFalse(pico_vid.driver_gate("fb-inject", "nvidia"))
 
-    def test_bound_glitch_allowed_on_bench(self):
-        self.assertTrue(pico_vid.driver_gate("glitch", "nvidia", True))
+    def test_bound_injection_refused_even_on_bench(self):
+        self.assertFalse(pico_vid.driver_gate("fb-inject", "nvidia", True))
+        self.assertFalse(pico_vid.driver_gate("rst-inj", "nvidia", True))
 
-    def test_bound_runt_refused_by_default(self):
-        self.assertFalse(pico_vid.driver_gate("runt", "nvidia"))
-        self.assertTrue(pico_vid.driver_gate("runt", "nvidia", True))
-
-    def test_v0_never_allowed_with_driver(self):
-        self.assertFalse(pico_vid.driver_gate("record-v0", "nvidia", True))
-        self.assertFalse(pico_vid.driver_gate("calibrate", "nvidia", True))
+    def test_bound_reset_controls_allowed_on_bench(self):
+        self.assertFalse(pico_vid.driver_gate("hold", "nvidia"))
+        self.assertTrue(pico_vid.driver_gate("hold", "nvidia", True))
 
 
 if __name__ == "__main__":

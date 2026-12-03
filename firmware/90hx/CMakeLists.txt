@@ -28,25 +28,21 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 pico_sdk_init()
 
 add_executable(pwmvid pwmvid.c)
-# Optional ADC pin override, e.g. -DPIN_NVVDD_ADC=43 when the board does not
+# Optional ADC pin override, e.g. -DPIN_SENSE_ADC=43 when the board does not
 # break out GP42.  Must be an ADC pin for the package (GP26-29 / GP40-47).
-if(DEFINED PIN_NVVDD_ADC)
-    target_compile_definitions(pwmvid PRIVATE PIN_NVVDD_ADC=${PIN_NVVDD_ADC})
-    message(STATUS "ADC pin override: PIN_NVVDD_ADC=${PIN_NVVDD_ADC}")
+if(DEFINED PIN_SENSE_ADC)
+    target_compile_definitions(pwmvid PRIVATE PIN_SENSE_ADC=${PIN_SENSE_ADC})
+    message(STATUS "ADC pin override: PIN_SENSE_ADC=${PIN_SENSE_ADC}")
 endif()
-# 1V8 FB injector polarity: 0 (default) = series diode or N-MOS driven high
-# (active-high), 1 = high-side PNP/P-MOS (active-low).
-set(FB_INJ_ACTIVE_LOW 0 CACHE STRING "FB injector active-low: 0=series diode/N-MOS (bench), 1=high-side PNP/P-MOS")
+# FB injector polarity: 0 (default) = series diode (active-high), 1 =
+# high-side PNP/P-MOS (active-low).
+set(FB_INJ_ACTIVE_LOW 0 CACHE STRING "FB injector active-low: 0=series diode (default), 1=high-side PNP/P-MOS")
 target_compile_definitions(pwmvid PRIVATE FB_INJ_ACTIVE_LOW=${FB_INJ_ACTIVE_LOW})
 message(STATUS "FB injector active-low: ${FB_INJ_ACTIVE_LOW}")
 target_link_libraries(pwmvid
     pico_stdlib
-    hardware_pwm
     hardware_adc
     hardware_dma
-    hardware_flash
-    hardware_i2c
-    hardware_sync
 )
 
 pico_enable_stdio_usb(pwmvid 1)
