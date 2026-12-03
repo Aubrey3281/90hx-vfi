@@ -5,9 +5,8 @@ DLActive is the only trustworthy "GPU released" signal: the endpoint's config
 space can return a stale ID while PERST# is asserted.
 
 Usage:
-  dl_probe.py k <pre_us> <post_us>     # injection (k)
-  dl_probe.py m <delay_us> <hold_us>   # release-then-droop (m)
-  dl_probe.py hold <seconds>           # plain hold, no injection
+  dl_probe.py hold <seconds>                            # plain hold, no dip
+  dl_probe.py glitch <dip> [pw gap pulses delay post]   # one dip train (g)
 """
 import os
 import struct
@@ -79,10 +78,10 @@ def main():
     th = threading.Thread(target=poll)
     th.start()
     time.sleep(0.05)
-    if cmd == 'k':
-        echo = card.fb_inject(int(sys.argv[2]), int(sys.argv[3]))
-    elif cmd == 'm':
-        echo = card.rst_inj(int(sys.argv[2]), int(sys.argv[3]))
+    if cmd == 'glitch':
+        if len(sys.argv) < 3:
+            raise SystemExit(__doc__)
+        echo = card.glitch(*(int(a) for a in sys.argv[2:8]))
     elif cmd == 'hold':
         time.sleep(float(sys.argv[2]))
         echo = ['held']

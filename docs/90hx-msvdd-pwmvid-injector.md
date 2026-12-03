@@ -22,8 +22,9 @@ VID input instead of the GPU's `GPIO28`.
   uP9512P datasheet Figure 4) is `Vout = REFIN = 0.301 + 0.998 * D`. The 0 %
   floor is about 0.29-0.30 V; the measured NVVDD twin (same resistor values)
   reads 293 mV at `CCR=2` held in reset, with the dip transient undershooting
-  to about 0.21-0.22 V. So a dip covers the top of the 0.2-0.3 V band with its
-  steady floor and the bottom with its transient edge.
+  to about 0.21-0.22 V. So the stock network covers the top of the 0.2-0.3 V
+  band with its steady floor and the bottom only with its transient edge;
+  stage 2 (§9.4) lowers `R595` to move the steady floor to about 0.24 V.
 - Board facts below come from the MSI MS-V389 Rev6.2 boardview (shipped under
   `docs/`), not from the Manli card. Every position and every fitted/not-fitted
   part must be confirmed on the card (§7).
@@ -88,9 +89,16 @@ Three probes plus ground; NVVDD is untouched.
   the same, but the PGOOD chain makes a latch expensive (§11).
 - `U503` PGOOD (pin 38) enables `PEXVDD` and the `NVVDD` DrMOS through `U39`:
   a PGOOD drop takes the whole card down. The datasheet gives no threshold.
-- The useful depth is the floor: unless `R595` is changed (§12), a dip cannot
-  hold 0.2 V; the 0.21-0.22 V point exists only on the falling edge, whose
-  length is measured per shot with the ADC trace.
+- Depth, stage 1 (stock network): a dip can hold only the 0.29-0.30 V floor;
+  the 0.21-0.22 V point exists only on the falling edge, whose length is
+  measured per shot with the ADC trace.
+- Depth, stage 2 (`R595` = 27 k, §9.4): `Vout = 0.240 + 1.045 * D`, so the
+  steady floor is about 0.24 V and `CCR=2..11` selects 0.25-0.29 V. The whole
+  curve shifts down (stock duty about 40 mV low) and the boot divider drops to
+  0.577 V with `R563` fitted, 0.699 V with `R563` not fitted (30 k:
+  0.219 + 1.061 * D, boot 0.539/0.657 V). The swap is reversible; a card that
+  does not POST at the lower boot voltage goes back to 20.5 k.
+- `R595` is a bottom-side 0402, 20.7 mm from `U812` toward the PCIe edge.
 
 ## 5. Firmware
 
@@ -220,6 +228,28 @@ The campaign refuses a bound driver, a calib-mode Pico, a missing slot and a
 held reset. On a link drop it records the shot, waits once, retries the
 classification and stops; it never sends a `pulse`.
 
+### 9.4 Second depth stage: `R595` = 27 k
+
+The stock network can only hold the top of the 0.2-0.3 V band (§4). If the
+stock-floor sweep does not open the window, change the Vref network the way the
+third-party report does. This is the same class of work as removing `R568`.
+
+1. Power off. `R595` is a bottom-side 0402, 20.7 mm from `U812` toward the PCIe
+   edge. Replace 20.5 k with 27 k (1 %); the revert is the same swap back.
+   Measure `R563` (49.9 k, `REFADJ` to GND) first: it sets the boot divider.
+2. The transfer becomes `Vout = 0.240 + 1.045 * D`: the steady floor is about
+   0.24 V, `CCR=2..11` gives 0.25-0.29 V, `CCR=12..22` gives 0.29-0.34 V, and
+   stock duty lands about 40 mV low. The boot divider drops to 0.577 V with
+   `R563` fitted, 0.699 V with it not fitted. 30 k is the lower variant
+   (`Vout = 0.219 + 1.061 * D`, boot 0.539/0.657 V).
+3. Power on (calib mode; `GP2` = 30 % now about 0.53 V), check `TP513` follows,
+   then `erase-stock`, `calibrate --v0 <the same V0 counts> --persist --refine`
+   (the V0 voltage does not change, only the CCR that produces it), cold
+   reboot, `rst-test`.
+4. Sweep `CCR=2..22` with the same grid; the band is `CCR=2..11`.
+5. A card that does not POST at the lower boot voltage goes back to 20.5 k and
+   is re-servoed the same way.
+
 ## 10. After a hit
 
 1. Do not send `pulse`, `hold`, `release` or a rescan that resets the card.
@@ -258,7 +288,7 @@ classification and stops; it never sends a `pulse`.
 | Dip fall time | sets `delay`/`pw` | same trace |
 | U503 PGOOD threshold | a drop takes PEXVDD/NVVDD with it | depth steps at `TP514` |
 | Manli positions | boardview is an MSI reference | Phase 0 continuity |
-| R595 = 30 k option | lowers the 0 % floor to about 0.22-0.26 V, but shifts the whole curve (-57 mV at stock duty) and the boot voltage (0.68 V -> 0.54 V if `R563` is fitted) | not done; see the rescan document |
+| R595 stage (27 k) | moves the steady floor to 0.24 V; not yet run on this card | §9.4, then boot at `TP513` and `lspci` |
 | Window persistence | the burn must happen in the same window | classify before and after the burn |
 
 ## 13. References

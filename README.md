@@ -24,7 +24,7 @@ scripts/glitch/pico_vid.py       serial client: status adc set servo hold releas
                                  record-v0 calibrate
 scripts/glitch/campaign.py       dip grid: dry-run by default, --execute for hardware
 scripts/glitch/ga102_classify.py four gates + FUSECTRL state + burn-ready (read-only)
-scripts/glitch/dl_probe.py       root-port DLActive observation (hold verification)
+scripts/glitch/dl_probe.py       root-port DLActive observation (hold / one dip)
 scripts/scan/ga102_row_dump.py   read-only fuse dump (768 rows + 72 shadows)
 scripts/scan/ga102_capability.py defective / disabled / fuse-max report
 scripts/fuse/ga102_fuse_map.py   parse dev_fuse.h (offline)
