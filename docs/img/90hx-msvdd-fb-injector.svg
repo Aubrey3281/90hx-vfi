@@ -1,38 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="sans-serif" role="img" aria-label="90HX MSVDD FB injector wiring: GP22 to PEX_RST, GP42 to TP513, GP4 through 22k, 4.7nF, BAT54, 33k and a 100k pot into U503 pin 31, GND">
   <text x="500" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="currentColor">90HX MSVDD FB injection wiring (R972 / R568 stock)</text>
-  <text x="970" y="50" text-anchor="end" font-size="12" fill="var(--muted, #555)">I = (3.3 V - Vf - VFB) / R,  dV = I x 10.14 kOhm</text>
+  <text x="970" y="50" text-anchor="end" font-size="12" fill="#555">I = (3.3 V - Vf - VFB) / R,  dV = I x 10.14 kOhm</text>
 
   <!-- Pico -->
-  <rect x="40" y="80" width="220" height="420" rx="8" fill="none" stroke="var(--border, #888)" stroke-width="1.5"/>
+  <rect x="40" y="80" width="220" height="420" rx="8" fill="none" stroke="#888" stroke-width="1.5"/>
   <text x="150" y="106" text-anchor="middle" font-weight="700" fill="currentColor">Pico 2</text>
-  <text x="150" y="124" text-anchor="middle" font-size="12" fill="var(--muted, #555)">MSVDD FB injector firmware</text>
+  <text x="150" y="124" text-anchor="middle" font-size="12" fill="#555">MSVDD FB injector firmware</text>
 
   <rect x="252" y="156" width="8" height="8" fill="currentColor"/>
   <text x="244" y="165" text-anchor="end" fill="currentColor">GP22</text>
   <rect x="252" y="256" width="8" height="8" fill="currentColor"/>
   <text x="244" y="265" text-anchor="end" fill="currentColor">GP42/ADC2</text>
-  <rect x="252" y="352" width="8" height="8" fill="var(--accent, #c00)"/>
-  <text x="244" y="361" text-anchor="end" fill="var(--accent, #c00)">GP4</text>
+  <rect x="252" y="352" width="8" height="8" fill="#c00"/>
+  <text x="244" y="361" text-anchor="end" fill="#c00">GP4</text>
   <rect x="252" y="456" width="8" height="8" fill="currentColor"/>
   <text x="244" y="465" text-anchor="end" fill="currentColor">GND</text>
 
   <!-- card -->
-  <rect x="655" y="60" width="310" height="440" rx="8" fill="none" stroke="var(--border, #888)" stroke-width="1.5"/>
+  <rect x="655" y="60" width="310" height="440" rx="8" fill="none" stroke="#888" stroke-width="1.5"/>
   <text x="810" y="86" text-anchor="middle" font-weight="700" fill="currentColor">Manli 90HX (back side)</text>
 
-  <rect x="675" y="145" width="270" height="30" rx="4" fill="none" stroke="var(--border, #888)"/>
+  <rect x="675" y="145" width="270" height="30" rx="4" fill="none" stroke="#888"/>
   <text x="810" y="160" text-anchor="middle" fill="currentColor">PEX_RST* pad (slot side)</text>
 
-  <rect x="675" y="245" width="270" height="30" rx="4" fill="none" stroke="var(--border, #888)"/>
+  <rect x="675" y="245" width="270" height="30" rx="4" fill="none" stroke="#888"/>
   <text x="810" y="260" text-anchor="middle" fill="currentColor">TP513 - MSVDD_SENSE_GPU</text>
 
-  <rect x="675" y="316" width="270" height="124" rx="4" fill="none" stroke="var(--accent, #c00)" stroke-width="1.5"/>
+  <rect x="675" y="316" width="270" height="124" rx="4" fill="none" stroke="#c00" stroke-width="1.5"/>
   <text x="810" y="338" text-anchor="middle" font-weight="700" fill="currentColor">U503 - MSVDD controller</text>
-  <text x="810" y="360" text-anchor="middle" fill="var(--accent, #c00)">pin 31 FB &lt;- wire 5</text>
-  <text x="810" y="390" text-anchor="middle" font-size="12" fill="var(--muted, #555)">FB - R271 10k + R309 38.3 ohm</text>
-  <text x="810" y="408" text-anchor="middle" font-size="12" fill="var(--muted, #555)">+ R328 100 ohm - MSVDD</text>
+  <text x="810" y="360" text-anchor="middle" fill="#c00">pin 31 FB &lt;- wire 5</text>
+  <text x="810" y="390" text-anchor="middle" font-size="12" fill="#555">FB - R271 10k + R309 38.3 ohm</text>
+  <text x="810" y="408" text-anchor="middle" font-size="12" fill="#555">+ R328 100 ohm - MSVDD</text>
 
-  <rect x="675" y="445" width="270" height="30" rx="4" fill="none" stroke="var(--border, #888)"/>
+  <rect x="675" y="445" width="270" height="30" rx="4" fill="none" stroke="#888"/>
   <text x="810" y="460" text-anchor="middle" fill="currentColor">GND (screw hole, no probe)</text>
 
   <!-- wire 2 -->
@@ -57,36 +57,36 @@
   <text x="470" y="232" text-anchor="middle" fill="currentColor">wire 3: MSVDD readback (R3/C2 at the Pico side)</text>
 
   <!-- wire 5: GP4 - R1 - node A - D1 - R2 - RV1 - FB -->
-  <line x1="260" y1="356" x2="288" y2="356" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <rect x="288" y="343" width="62" height="26" fill="none" stroke="var(--accent, #c00)" stroke-width="1.5"/>
-  <text x="319" y="361" text-anchor="middle" font-size="13" fill="var(--accent, #c00)">R1 22k</text>
-  <line x1="350" y1="356" x2="376" y2="356" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <circle cx="376" cy="356" r="3" fill="var(--accent, #c00)"/>
-  <text x="368" y="344" text-anchor="end" font-size="12" fill="var(--accent, #c00)">A</text>
-  <line x1="376" y1="356" x2="376" y2="382" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <line x1="364" y1="382" x2="388" y2="382" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <line x1="364" y1="390" x2="388" y2="390" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <line x1="376" y1="390" x2="376" y2="402" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <line x1="365" y1="402" x2="387" y2="402" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <line x1="369" y1="407" x2="383" y2="407" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <line x1="373" y1="412" x2="379" y2="412" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <text x="396" y="388" font-size="12" fill="var(--accent, #c00)">C1 4.7 nF</text>
-  <line x1="376" y1="356" x2="396" y2="356" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <polygon points="396,346 396,366 426,356" fill="var(--accent, #c00)"/>
-  <line x1="426" y1="346" x2="426" y2="366" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <text x="411" y="338" text-anchor="middle" font-size="12" fill="var(--accent, #c00)">D1 BAT54</text>
-  <line x1="426" y1="356" x2="452" y2="356" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <rect x="452" y="343" width="62" height="26" fill="none" stroke="var(--accent, #c00)" stroke-width="1.5"/>
-  <text x="483" y="361" text-anchor="middle" font-size="13" fill="var(--accent, #c00)">R2 33k</text>
-  <line x1="514" y1="356" x2="534" y2="356" stroke="var(--accent, #c00)" stroke-width="2"/>
-  <rect x="534" y="343" width="82" height="26" fill="none" stroke="var(--accent, #c00)" stroke-width="1.5"/>
-  <text x="575" y="361" text-anchor="middle" font-size="13" fill="var(--accent, #c00)">RV1 100k</text>
-  <line x1="616" y1="356" x2="675" y2="356" stroke="var(--accent, #c00)" stroke-width="2"/>
+  <line x1="260" y1="356" x2="288" y2="356" stroke="#c00" stroke-width="2"/>
+  <rect x="288" y="343" width="62" height="26" fill="none" stroke="#c00" stroke-width="1.5"/>
+  <text x="319" y="361" text-anchor="middle" font-size="13" fill="#c00">R1 22k</text>
+  <line x1="350" y1="356" x2="376" y2="356" stroke="#c00" stroke-width="2"/>
+  <circle cx="376" cy="356" r="3" fill="#c00"/>
+  <text x="368" y="344" text-anchor="end" font-size="12" fill="#c00">A</text>
+  <line x1="376" y1="356" x2="376" y2="382" stroke="#c00" stroke-width="2"/>
+  <line x1="364" y1="382" x2="388" y2="382" stroke="#c00" stroke-width="2"/>
+  <line x1="364" y1="390" x2="388" y2="390" stroke="#c00" stroke-width="2"/>
+  <line x1="376" y1="390" x2="376" y2="402" stroke="#c00" stroke-width="2"/>
+  <line x1="365" y1="402" x2="387" y2="402" stroke="#c00" stroke-width="2"/>
+  <line x1="369" y1="407" x2="383" y2="407" stroke="#c00" stroke-width="2"/>
+  <line x1="373" y1="412" x2="379" y2="412" stroke="#c00" stroke-width="2"/>
+  <text x="396" y="388" font-size="12" fill="#c00">C1 4.7 nF</text>
+  <line x1="376" y1="356" x2="396" y2="356" stroke="#c00" stroke-width="2"/>
+  <polygon points="396,346 396,366 426,356" fill="#c00"/>
+  <line x1="426" y1="346" x2="426" y2="366" stroke="#c00" stroke-width="2"/>
+  <text x="411" y="338" text-anchor="middle" font-size="12" fill="#c00">D1 BAT54</text>
+  <line x1="426" y1="356" x2="452" y2="356" stroke="#c00" stroke-width="2"/>
+  <rect x="452" y="343" width="62" height="26" fill="none" stroke="#c00" stroke-width="1.5"/>
+  <text x="483" y="361" text-anchor="middle" font-size="13" fill="#c00">R2 33k</text>
+  <line x1="514" y1="356" x2="534" y2="356" stroke="#c00" stroke-width="2"/>
+  <rect x="534" y="343" width="82" height="26" fill="none" stroke="#c00" stroke-width="1.5"/>
+  <text x="575" y="361" text-anchor="middle" font-size="13" fill="#c00">RV1 100k</text>
+  <line x1="616" y1="356" x2="675" y2="356" stroke="#c00" stroke-width="2"/>
 
   <!-- wire 4 -->
   <line x1="260" y1="460" x2="675" y2="460" stroke="currentColor" stroke-width="1.5"/>
   <text x="470" y="452" text-anchor="middle" fill="currentColor">wire 4: GND</text>
 
-  <text x="150" y="488" text-anchor="middle" font-size="12" fill="var(--muted, #555)">ADC: GP42 (RP2350B) / GP26 (RP2350A)</text>
-  <text x="500" y="536" text-anchor="middle" font-size="12" fill="var(--muted, #555)">wire 5: one wire to FB only; RV1 at max at power-up, single-step dV &lt;= 0.35 V</text>
+  <text x="150" y="488" text-anchor="middle" font-size="12" fill="#555">ADC: GP42 (RP2350B) / GP26 (RP2350A)</text>
+  <text x="500" y="536" text-anchor="middle" font-size="12" fill="#555">wire 5: one wire to FB only; RV1 at max at power-up, single-step dV &lt;= 0.35 V</text>
 </svg>
