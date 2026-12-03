@@ -28,7 +28,7 @@ Three probes plus ground; NVVDD is untouched.
 |---|---|---|---|---|
 | ② | `PEX_RST*` | `GP22` | slot-side `PEX_RST*` pad (CN5001 A11 net) | none, direct; drive low / high-Z only |
 | ③ | MSVDD readback | `GP42/ADC2` (RP2350A: `GP26`) | `TP513` (`MSVDD_SENSE_GPU`) | 1 k (ADC isolation) |
-| ⑤ | FB injection | `GP4` | `U503` pin 31 (`PS_MSVDD_FB`), or the `R561.2` / `R1940.1` pad | 22 k → node A (4.7 nF to GND) → BAT54, anode at A → 33 k + 100 k pot |
+| ⑤ | FB injection | `GP4` | `U503` pin 31 (`PS_MSVDD_FB`), or the `R561.2` / `R1940.1` pad | 22 k → node A (4.7 nF to GND) → BAT54 (anode at A) → 33 k + 100 k pot |
 | ④ | ground | `GND` | screw hole / large GND pad | none |
 
 - Schematic: `img/90hx-msvdd-fb-injector.svg`; board map: `img/90hx-msvdd-tap-map.svg`.
@@ -92,7 +92,9 @@ Limits, from the uP9512P datasheet:
 - Both edges are shaped by `R1`/`C1` (about 100 us): GP4 high drives the current
   up through the diode, GP4 high-Z lets `C1` discharge through the same path, so
   the release edge is a ramp, not a step. This is what keeps the leading and
-  trailing edges out of the OVP/UVP comparators.
+  trailing edges out of the OVP/UVP comparators. The discharge is also slow:
+  with `D1` at node A the tail decays as `(R2 + RV1) · C1` (about 155–625 us),
+  so a shot's injection reaches a few time constants past its `post` value.
 
 ## 5. Firmware
 
