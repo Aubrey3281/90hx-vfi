@@ -1,64 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" font-family="sans-serif" role="img" aria-label="90HX MSVDD PWMVID injector wiring: GP2 through a 1k/1.2k divider and 100 ohm to R568 pad 2 (U503 pin 39), GP22 to PEX_RST, GP42 to TP513, GND">
-  <rect x="0" y="0" width="1000" height="600" fill="#fff"/>
-  <text x="500" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#000">90HX MSVDD PWMVID wiring (stock card: R972 untouched)</text>
-  <text x="970" y="50" text-anchor="end" font-size="12" fill="#000">Stock net: V = 0.301 + 0.998·D; direct (R570 bridged): V = 1.59·D. Measure, do not trust.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" font-family="'HarmonyOS Sans SC','Noto Sans CJK SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img" aria-label="90HX + Pico 2 MSVDD PWMVID wiring diagram">
+  <style>
+    .w { stroke: #57606a; stroke-width: 1.6; fill: none; stroke-linecap: round; }
+    .box { fill: #f6f8fa; stroke: #57606a; stroke-width: 1.6; }
+    .dot { fill: #57606a; }
+    .t { fill: #1f2328; font-size: 13px; }
+    .h { fill: #1f2328; font-size: 17px; font-weight: 700; }
+    .s { fill: #1f2328; font-size: 15px; font-weight: 700; }
+    .m { fill: #6e7781; font-size: 11px; }
+    .warn { fill: #9a6700; font-size: 11px; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      .w { stroke: #8b949e; }
+      .box { fill: #161b22; stroke: #8b949e; }
+      .dot { fill: #8b949e; }
+      .t, .h, .s { fill: #e6edf3; }
+      .m { fill: #8b949e; }
+      .warn { fill: #d29922; }
+    }
+  </style>
 
-  <!-- Pico -->
-  <rect x="40" y="80" width="220" height="470" rx="8" fill="none" stroke="#000" stroke-width="1.5"/>
-  <text x="150" y="106" text-anchor="middle" font-weight="700" fill="#000">Pico 2</text>
-  <text x="150" y="124" text-anchor="middle" font-size="12" fill="#000">MSVDD PWMVID firmware</text>
+  <text class="h" x="32" y="30">90HX + RP2350 MSVDD PWMVID wiring (R568 must be removed)</text>
 
-  <rect x="252" y="166" width="8" height="8" fill="#000"/>
-  <text x="244" y="175" text-anchor="end" fill="#000">GP2</text>
-  <rect x="252" y="286" width="8" height="8" fill="#000"/>
-  <text x="244" y="295" text-anchor="end" fill="#000">GP22</text>
-  <rect x="252" y="386" width="8" height="8" fill="#000"/>
-  <text x="244" y="395" text-anchor="end" fill="#000">GP42/ADC2</text>
-  <rect x="252" y="516" width="8" height="8" fill="#000"/>
-  <text x="244" y="525" text-anchor="end" fill="#000">GND</text>
+  <rect class="box" x="32" y="50" width="150" height="340" rx="10"/>
+  <text class="s" x="107" y="76" text-anchor="middle">RP2350</text>
+  <text class="m" x="107" y="92" text-anchor="middle">A: GP26 · B: GP42</text>
+  <text class="t" x="174" y="110" text-anchor="end">GP2</text>
+  <text class="t" x="174" y="190" text-anchor="end">GP22</text>
+  <text class="t" x="174" y="270" text-anchor="end">GP26 / GP42</text>
+  <text class="t" x="174" y="350" text-anchor="end">GND</text>
 
-  <!-- card -->
-  <rect x="655" y="60" width="310" height="500" rx="8" fill="none" stroke="#000" stroke-width="1.5"/>
-  <text x="810" y="86" text-anchor="middle" font-weight="700" fill="#000">Manli 90HX (back side)</text>
-  <text x="810" y="108" text-anchor="middle" font-size="12" fill="#000">U812 / R972 - NVVDD: untouched</text>
+  <!-- ① GP2 -> R1/R2 divider -> R3 -> VID -->
+  <line class="w" x1="182" y1="110" x2="250" y2="110"/>
+  <rect class="box" x="250" y="102" width="80" height="16"/>
+  <text class="t" x="290" y="96" text-anchor="middle">R1 1k</text>
+  <line class="w" x1="330" y1="110" x2="470" y2="110"/>
+  <circle class="dot" cx="440" cy="110" r="3"/>
+  <text class="m" x="440" y="96" text-anchor="middle">≈1.8 V</text>
+  <line class="w" x1="440" y1="110" x2="440" y2="118"/>
+  <rect class="box" x="432" y="118" width="16" height="40"/>
+  <text class="t" x="422" y="142" text-anchor="end">R2 1.2k</text>
+  <line class="w" x1="440" y1="158" x2="440" y2="166"/>
+  <line class="w" x1="432" y1="166" x2="448" y2="166"/>
+  <line class="w" x1="435" y1="170" x2="445" y2="170"/>
+  <line class="w" x1="438" y1="174" x2="442" y2="174"/>
+  <rect class="box" x="470" y="102" width="80" height="16"/>
+  <text class="t" x="510" y="96" text-anchor="middle">R3 100Ω</text>
+  <line class="w" x1="550" y1="110" x2="660" y2="110"/>
 
-  <rect x="675" y="130" width="270" height="110" rx="4" fill="none" stroke="#000" stroke-width="1.5"/>
-  <text x="810" y="152" text-anchor="middle" font-weight="700" fill="#000">U503 - MSVDD controller</text>
-  <text x="810" y="174" text-anchor="middle" fill="#000">pin 39 VID &lt;- wire 1</text>
-  <text x="810" y="196" text-anchor="middle" font-size="12" fill="#000">R568 removed; wire on pad 2</text>
-  <text x="810" y="218" text-anchor="middle" font-size="12" fill="#000">R557 10k to 1V8 / R559 10k to GND</text>
+  <!-- ② PEX_RST -->
+  <line class="w" x1="182" y1="190" x2="660" y2="190"/>
 
-  <rect x="675" y="275" width="270" height="30" rx="4" fill="none" stroke="#000"/>
-  <text x="810" y="294" text-anchor="middle" fill="#000">PEX_RST* pad (slot side)</text>
+  <!-- ③ sense -->
+  <line class="w" x1="182" y1="270" x2="250" y2="270"/>
+  <rect class="box" x="250" y="262" width="80" height="16"/>
+  <text class="t" x="290" y="256" text-anchor="middle">R4 1k</text>
+  <line class="w" x1="330" y1="270" x2="660" y2="270"/>
 
-  <rect x="675" y="375" width="270" height="30" rx="4" fill="none" stroke="#000"/>
-  <text x="810" y="394" text-anchor="middle" fill="#000">TP513 - MSVDD_SENSE_GPU</text>
+  <!-- ④ GND -->
+  <line class="w" x1="182" y1="350" x2="660" y2="350"/>
 
-  <rect x="675" y="505" width="270" height="30" rx="4" fill="none" stroke="#000"/>
-  <text x="810" y="524" text-anchor="middle" fill="#000">GND (screw hole, no probe)</text>
+  <!-- card pads -->
+  <rect class="box" x="660" y="103" width="14" height="14"/>
+  <text class="t" x="684" y="110" font-weight="700">R568 pad 2 (U503 side)</text>
+  <text class="m" x="684" y="126">PS_MSVDD_PWMVID_IN = U503 pin 39</text>
+  <text class="warn" x="684" y="142">remove R568 first, no parallel drive</text>
 
-  <!-- wire 1: GP2 -> divider -> U503 pin 39 -->
-  <line x1="260" y1="170" x2="300" y2="170" stroke="#000" stroke-width="1.5"/>
-  <rect x="300" y="146" width="180" height="48" rx="4" fill="none" stroke="#000"/>
-  <text x="390" y="165" text-anchor="middle" font-size="12" fill="#000">R1 1k / R2 1.2k -&gt; 1.8 V</text>
-  <text x="390" y="183" text-anchor="middle" font-size="12" fill="#000">R3 100 Ohm series</text>
-  <line x1="480" y1="170" x2="675" y2="170" stroke="#000" stroke-width="1.5"/>
-  <text x="570" y="162" text-anchor="middle" fill="#000">wire 1</text>
+  <rect class="box" x="660" y="183" width="14" height="14"/>
+  <text class="t" x="684" y="190" font-weight="700">PEX_RST* pad (slot side)</text>
+  <text class="warn" x="684" y="206">low or high-Z only, never high</text>
 
-  <!-- wire 2 -->
-  <line x1="260" y1="290" x2="675" y2="290" stroke="#000" stroke-width="1.5"/>
-  <text x="440" y="282" text-anchor="middle" fill="#000">wire 2</text>
+  <rect class="box" x="660" y="263" width="14" height="14"/>
+  <text class="t" x="684" y="270" font-weight="700">TP513 (MSVDD_SENSE_GPU)</text>
 
-  <!-- wire 3 -->
-  <line x1="260" y1="390" x2="675" y2="390" stroke="#000" stroke-width="1.5"/>
-  <text x="440" y="382" text-anchor="middle" fill="#000">wire 3</text>
-  <text x="440" y="411" text-anchor="middle" font-size="12" fill="#000">return: TP512</text>
-
-  <!-- wire 4 -->
-  <line x1="260" y1="520" x2="675" y2="520" stroke="#000" stroke-width="1.5"/>
-  <text x="440" y="512" text-anchor="middle" fill="#000">wire 4</text>
-
-  <!-- notes -->
-  <text x="40" y="576" font-size="12" fill="#000">R568 pin 1 = GPU GPIO28 (open after removal); pin 2 = U503 pin 39.</text>
-  <text x="40" y="592" font-size="12" fill="#000">GP2 high-Z puts 0.28 V on the VID net = 0 % duty. Power the Pico first; never reset it while the card is on.</text>
+  <rect class="box" x="660" y="343" width="14" height="14"/>
+  <text class="t" x="684" y="350" font-weight="700">Card GND</text>
 </svg>
