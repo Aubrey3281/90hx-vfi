@@ -36,7 +36,7 @@
 //   j / J                         hold / release PEX_RST
 //   r                             PEX_RST low pulse, 100 ms
 //   g <post_us> <t_us>:<ccr> ...  one glitch attempt, 1..8 steps, t=0 = PEX_RST release
-//   w                             persist current CCR as stock_ccr
+//   w                             persist current CCR as stock_ccr (>= STOCK_FLOOR)
 //   y                             dump the last glitch ADC capture (t=0 aligned)
 //   b                             reboot into BOOTSEL
 //
@@ -69,12 +69,15 @@
 #ifndef REF_NET_DIRECT
 #define REF_NET_DIRECT 0
 #endif
+#define STOCK_FLOOR 70u               // `w` refuses a stock below this in both networks
 #if REF_NET_DIRECT
 #define CCR_MIN 28u                   // steady floor, about 0.20 V at 1.59 V/D
 #define DIP_MIN 20u                   // lowest level allowed inside a `g` step list
+#define STEP_MAX 50u                  // largest drop between two `g` levels (about 0.36 V)
 #else
 #define CCR_MIN 2u
 #define DIP_MIN 2u
+#define STEP_MAX 0u
 #endif
 
 #define STOCK_SLOT_OFFSET (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
@@ -488,6 +491,10 @@ static void cmd_persist(void) {
         printf("err stock-out-of-range %u..%u\n", CCR_MIN, CCR_ABS_MAX);
         return;
     }
+    if (cur_ccr < STOCK_FLOOR) {
+        printf("err stock-too-low %u..%u\n", STOCK_FLOOR, CCR_ABS_MAX);
+        return;
+    }
     if (!stock_save(cur_ccr)) {
         // Slot did not read back as programmed: stay in the current mode and
         // leave PEX_RST untouched.
@@ -547,8 +554,10 @@ static bool parse_step(const char *s, long *t_us, long *ccr, const char **p) {
 
 // `g <post_us> <t_us>:<ccr> [...]`: 1..8 timed CCR steps around the PEX_RST
 // release.  t = 0 is the release; reset is asserted 100 us before the first
-// step (at least 1000 us before t0).  The restore level is written at
-// t_last + post_us and again after the loop.
+// step (at least 1000 us before t0).  On the direct build no two consecutive
+// levels may drop more than STEP_MAX (a single deep step latches OVP), and the
+// restore level is written at t_last + post_us and again after the loop.
+// `w` refuses a stock below STOCK_FLOOR in both builds.
 static void cmd_glitch(char *line) {
     char *end = NULL;
     long post = strtol(line + 1, &end, 10);
@@ -604,6 +613,23 @@ static void cmd_glitch(char *line) {
     }
 
     uint16_t restore = stock_valid ? stock_ccr : cur_ccr;
+#if REF_NET_DIRECT
+    // The direct network's reference is one 16 us pole driven by the REFADJ
+    // buffer, and the OVP comparator is ratio based (VFB > 155 % of EAP for
+    // 5 us latches the part).  One deep drop outruns the loop; every drop
+    // between consecutive levels is limited, so a deep dip needs a mid step.
+    {
+        long prev = (long)cur_ccr;   // the level the rail is at right now
+        for (int i = 0; i < n; i++) {
+            if (prev - c_in[i] > (long)STEP_MAX) {
+                printf("err step-too-big drop=%ld max=%u\n",
+                       prev - c_in[i], STEP_MAX);
+                return;
+            }
+            prev = c_in[i];
+        }
+    }
+#endif
     int32_t t_first = t_in[0];
     int32_t t_last = t_in[n - 1];
     gstep_t st[12];
