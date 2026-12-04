@@ -33,7 +33,10 @@ map, burn order) is `90hx-ga102-fuse-rescan.md`; the tap points are
 | ③ | MSVDD readback | `GP42/ADC2` (RP2350A: `GP26`) | `TP513` (`MSVDD_SENSE_GPU`) | 1 k |
 | ④ | ground | `GND` | screw hole / large GND pad | none |
 
-- Schematic: `img/90hx-msvdd-glitch.svg`.
+- Schematic: `img/90hx-msvdd-glitch.svg` (below).
+
+![90HX MSVDD PWMVID wiring](img/90hx-msvdd-glitch.svg)
+
 - With ① attached, the VID net sees 1.70 V high and 0.10 V low: the divider
   (1 k / 1.2 k) plus the 100 Ohm series loads against `R557` (10 k to 1V8) and
   `R559` (10 k to GND). The duty is unchanged; only the amplitude shrinks.
