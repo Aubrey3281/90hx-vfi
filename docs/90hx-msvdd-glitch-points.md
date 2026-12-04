@@ -38,10 +38,11 @@ with the meter before it is used. Wiring and levels: `90hx-msvdd-glitch.md` §2.
   pad 1 open.
 - Use: remove `R568`, solder ① to pad 2 only.
 
-![R568 / U503 tap](img/11_r568_u503_tap_photo.jpg)
+![R568 and R570 around U503](img/11_r568_r570_area_photo.jpg)
 
-Photo pending. It must show `U503` toward the PCIe edge and `R568` between
-`R557` and `R559`: first before removal, then with wire ① on pad 2.
+Stock card, back side: `R568` (lower-left arrow) and `R570` (upper-right arrow)
+around `U503`. Wire ① goes on `R568` pad 2 after removal; the direct build
+bridges `R570`. Both points are in this one frame.
 
 ## 4. `R570` / `C550` area (direct network)
 
@@ -56,11 +57,7 @@ Photo pending. It must show `U503` toward the PCIe edge and `R568` between
 - Meter: `R570` about 6.19 k before the bridge, about 0 Ohm after.
 - Use: bridge `R570` with a thin blob and Kapton over `C530`; `C550` removal
   is optional.
-
-![R570 / C550 bridge](img/12_r570_c550_bridge_photo.jpg)
-
-Photo pending. It must show `R570` next to `C530`, `C550` below: first before
-the bridge, then with the bridge in place.
+- Photo: the same frame as §3; `R570` is the upper-right arrow.
 
 ## 5. Ground (④)
 

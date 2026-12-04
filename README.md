@@ -103,9 +103,9 @@ Ready: firmware (four builds: stock/direct x RP2350B/pico2, warning-free), host
 tools, the offline test suite, and the documents. Bit map:
 `docs/ga102_ff_field_map.json`; burn plan: `docs/90hx-ga102-fuse-rescan.md`.
 
-Not done: the window has not been hit; MSVDD's stock value and fall time are
-unmeasured, and the two tap-point photos (`img/11_r568_u503_tap_photo.jpg`,
-`img/12_r570_c550_bridge_photo.jpg`) are placeholders until the card work lands.
+Not done: the window has not been hit, and MSVDD's stock value and fall time
+are unmeasured. The tap-point photo (`img/11_r568_r570_area_photo.jpg`) is of
+the stock card, before any wire.
 
 ## License
 
