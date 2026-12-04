@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" font-family="'HarmonyOS Sans SC','Noto Sans CJK SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img" aria-label="90HX + Pico 2 MSVDD PWMVID wiring diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" font-family="'HarmonyOS Sans SC','Noto Sans CJK SC','Noto Sans SC','Microsoft YaHei',sans-serif" role="img" aria-label="90HX + Pico 2 MSVDD PWMVID wiring diagram">
   <style>
     .w { stroke: #57606a; stroke-width: 1.6; fill: none; stroke-linecap: round; }
     .box { fill: #f6f8fa; stroke: #57606a; stroke-width: 1.6; }
@@ -73,4 +73,6 @@
 
   <rect class="box" x="660" y="343" width="14" height="14"/>
   <text class="t" x="684" y="350" font-weight="700">Card GND</text>
+
+  <text class="m" x="32" y="424">R570: fitted = stock (V = 0.301 + 0.998·D); bridged = direct (V = 1.59·D)</text>
 </svg>

@@ -160,8 +160,9 @@ Power off, `R568` and `R972` fitted, no wire on the card:
 1. `R568` measures 0 Ohm; `R972` fitted; nothing soldered on the card.
 2. `TP513` to any MSVDD capacitor reads about 100 Ohm (`R314` fitted).
 3. `TP510`, `TP513` and `TP512` are not shorted to each other.
-4. `R316` and `R564` are not fitted, `R563` is: any other population moves the
-   stock boot divider.
+4. `R316` and `R564`: record fitted/open. The MSI reference fits both as
+   0 Ohm links (`R316` `REFIN_RC` to `THERM_OVERT*`, `R564` `REFADJ` to
+   `TMON`); `R563` (49.9 k, `REFADJ` to GND) is fitted.
 
 Power on driverless (`modprobe -r nvidia_uvm nvidia_drm nvidia_modeset nvidia`,
 `chmod u-s /usr/bin/nvidia-modprobe`, `lsmod` empty):
@@ -303,4 +304,4 @@ next shot resets the card away from it.
 | Sense timing relative to the release | decides which `t_us` can work | window sweep |
 | `U503` PGOOD chain | a drop takes PEXVDD and NVVDD with it | depth steps at `TP514`/`TP510` |
 | Manli refdes parity | boardview is an MSI reference | §6 continuity checks |
-| `R316` / `R564` population | changes the stock boot divider | visual + meter, §6 step 4 |
+| `R316` / `R564` population | MSI reference fits both as 0 Ohm links (`REFIN_RC`/`REFADJ`); an open card changes what those nodes see | visual + meter, §6 step 4 |

@@ -45,9 +45,11 @@ Photo pending. It must show `U503` toward the PCIe edge and `R568` between
 
 ## 4. `R570` / `C550` area (direct network)
 
-- Nets: `R570` is the upper arm of the `REFIN` divider (`R573` 4.32 k,
-  `R574` 16.5 k); `C530` is its filter capacitor; `C550` sits on the `REFADJ`
-  pin.
+- Nets: `R570` (6.19 k) sits between `PS_MSVDD_REFADJ` (U503 pin 40, with
+  `R563` 49.9 k to GND and `C530` to GND) and `PS_MSVDD_REFADJ_R` (with
+  `R595` 20.5 k to `VREF`, `R573` 4.32 k toward `REFIN`, `C550` to
+  `REF_G`). Bridging it ties those two nodes. `REFIN` (pin 1) itself holds
+  only `R580` (0 Ohm to `REFIN_RC`).
 - Boardview: `R570` at (6248.0, 1307.1) mil, 35 mil from `C530` at
   (6280.7, 1294.8); `C550` at (6254.9, 1120.6) mil, `R573` at
   (6250.0, 1250.0); `R563` (49.9 k, `REFADJ` to GND) at (6345.3, 1265.7) mil.
