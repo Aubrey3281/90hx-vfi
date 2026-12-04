@@ -40,9 +40,10 @@ map, burn order) is `90hx-ga102-fuse-rescan.md`; the tap points are
 - With ① attached, the VID net sees 1.70 V high and 0.10 V low: the divider
   (1 k / 1.2 k) plus the 100 Ohm series loads against `R557` (10 k to 1V8) and
   `R559` (10 k to GND). The duty is unchanged; only the amplitude shrinks.
-- With the Pico high-Z, `R557`/`R559` put 0.28 V on the net. That is a valid
-  low for `U503` (VIL <= 0.6 V), i.e. 0 % duty, which is why the Pico must be
-  powered and driving before the card's VRM enables.
+- With the Pico high-Z, `R557`/`R559` put about 0.2 V on the net (0.28 V is
+  the upper bound when the Pico is unpowered and its pin clamps). That is a
+  valid low for `U503` (VIL <= 0.6 V), i.e. 0 % duty, which is why the Pico
+  must be powered and driving before the card's VRM enables.
 - `R568` pin 1 is the GPU side (`GPIO28_MSVDD_PWM_VID`), pin 2 the controller
   side. Remove `R568`; solder ① to pad 2 only.
 - `TP513` is the middle via of the three by the screw hole near the PCIe edge:
@@ -67,15 +68,16 @@ selects the voltage:
 
 | Target | CCR, `e = 0` | CCR, `e = +40 mV` |
 |---|---:|---:|
-| stock rail | 104 | 99 |
+| 0.746 V (NVVDD idle; MSVDD unmeasured) | 104 | 99 |
 | 0.40 V | 56 | 50 |
 | 0.30 V | 42 | 36 |
 | 0.25 V | 35 | 29 |
 | 0.20 V | 28 | 22 |
 
-The stock row applies the same two offsets to the stock rail's own voltage;
-rows below are direct-network values. **Every CCR used for a shot comes from
-the `transfer` measurement on this card (§6, §8), never from this table.**
+All rows are direct-network values. The 0.746 V row is NVVDD's measured idle
+voltage, not an MSVDD measurement: the stock MSVDD point must come from
+`record-v0`. **Every CCR used for a shot comes from the `transfer` measurement
+on this card (§6, §8), never from this table.**
 
 ## 4. Firmware
 
@@ -93,6 +95,10 @@ ninja -C build-a
 # direct network: the same two commands with -DREF_NET=direct and a fresh build dir
 ```
 
+Offline builds: the SDK fetches picotool from GitHub. Pass
+`-Dpicotool_DIR=<prefix>/picotool` for a prebuilt one, or set
+`PICOTOOL_FETCH_FROM_GIT_PATH=<dir>` to a populated `_deps` tree.
+
 Constraints are network-specific and live in the firmware only:
 
 | | stock | direct |
@@ -100,6 +106,7 @@ Constraints are network-specific and live in the firmware only:
 | `PWM_WRAP` | 221 | 221 |
 | `CCR_MIN` (`d`, steady) | 2 | 28 (about 0.20 V) |
 | `DIP_MIN` (`g` steps) | 2 | 20 |
+| `STEP_MAX` (largest `g` level drop) | none | 50 (about 0.36 V) |
 | `CCR_ABS_MAX` | 150 | 150 (about 1.07 V) |
 | `BOOT_DUTY_PCT` (`p`, `e`, slot-less boot) | 45 % = CCR 100 | 45 % = CCR 100 |
 
@@ -119,7 +126,7 @@ Serial contract (USB CDC, one line per command, every command ends with `ok` or
 | `j` / `J` | `PEX_RST` low / high-Z |
 | `r` | `PEX_RST` low pulse, 100 ms |
 | `g <post_us> <t_us>:<ccr> ...` | one step list, t=0 = `PEX_RST` release |
-| `w` | persist `cur_ccr` as `stock_ccr`; `stock ccr=<n> net=<stock\|direct> saved rst=hz` |
+| `w` | persist `cur_ccr` as `stock_ccr`; refused below CCR 70 (`err stock-too-low`); `stock ccr=<n> net=<stock\|direct> saved rst=hz` |
 | `y` | dump the last `g` capture |
 | `b` | reboot to BOOTSEL |
 
@@ -127,6 +134,9 @@ Serial contract (USB CDC, one line per command, every command ends with `ok` or
 
 - 1..8 steps, `t_us` in -5000..20000, strictly increasing (`err step-order`),
   `ccr` in `DIP_MIN..ccr_limit()`; `post_us` in 0..100000.
+- Direct network: no two consecutive levels may drop more than 50 CCR (about
+  0.36 V), otherwise `err step-too-big`. A deep dip needs a mid level; the
+  stock network has no such limit (its two-pole reference is slower).
 - Reset is asserted at `min(-1000 us, t_first - 100 us)`, so the card is
   already held when the rail moves. A step at `t = 0` runs before the release.
 - Reset is released at t = 0; in calib mode the release is skipped
@@ -137,9 +147,10 @@ Serial contract (USB CDC, one line per command, every command ends with `ok` or
 - Echo: `glitch done steps=<n> post=<us> first=<t> last=<t> restore=<ccr>
   adc=<n> trace=ok|off rst=hz|held`. Errors: `usage`, `step-range`,
   `steps-range 1..8`, `time-range`, `post-range`, `step-order`.
-- Trace: free-running ADC into a 16 Ki-sample ring, about 3 ms before and 12 ms
-  after the release at about 2 us per sample. A shot longer than about 20 ms
-  wraps the ring and loses the waveform.
+- Trace: free-running ADC into a 16 Ki-sample ring, about 1 ms before the
+  release (the capture starts at the reset assertion) and 12 ms after it, at
+  about 2 us per sample. A step earlier than -900 us extends the pre-window; a
+  shot longer than about 20 ms wraps the ring and loses the waveform.
 
 ## 5. Pico-only self-check
 
@@ -160,9 +171,14 @@ Power off, `R568` and `R972` fitted, no wire on the card:
 1. `R568` measures 0 Ohm; `R972` fitted; nothing soldered on the card.
 2. `TP513` to any MSVDD capacitor reads about 100 Ohm (`R314` fitted).
 3. `TP510`, `TP513` and `TP512` are not shorted to each other.
-4. `R316` and `R564`: record fitted/open. The MSI reference fits both as
-   0 Ohm links (`R316` `REFIN_RC` to `THERM_OVERT*`, `R564` `REFADJ` to
-   `TMON`); `R563` (49.9 k, `REFADJ` to GND) is fitted.
+4. `R316` and `R564` must read **open**. They are option links: a fitted
+   `R316` ties `REFIN_RC` to the `THERM_OVERT*` pull-up (10 k to 1V8), which
+   lifts REFIN to 1.21 V in boot instead of 0.68 V and takes the rail out of
+   PWMVID control; a fitted `R564` ties the `REFADJ` buffer output to the
+   DrMOS `TMON` bus. The NVVDD twins `R352`/`R995` sit in the same positions
+   and are open on this card (the measured NVVDD floor 0.293 V matches the
+   no-pull-up formula). Stop if either reads 0 Ohm. `R563` (49.9 k, `REFADJ`
+   to GND) is fitted.
 
 Power on driverless (`modprobe -r nvidia_uvm nvidia_drm nvidia_modeset nvidia`,
 `chmod u-s /usr/bin/nvidia-modprobe`, `lsmod` empty):
@@ -174,7 +190,9 @@ Power on driverless (`modprobe -r nvidia_uvm nvidia_drm nvidia_modeset nvidia`,
 
 Solder ③, ④, then ②; keep the Pico on a standby-powered USB port from here on:
 
-7. `erase-stock`, `J`, wait >= 30 s for the GPU boot to settle.
+7. `erase-stock`, `J`, wait >= 30 s for the GPU boot to settle. If `lspci`
+   does not list the card after `J`, `echo 1 | sudo tee
+   /sys/bus/pci/rescan` once.
 8. `record-v0 --out artifacts/90hx/msvdd_v0.json` with `R568` fitted and ①
    disconnected; the spread must be <= 3 counts. Stop on a larger spread.
 9. Power off. Remove `R568`; solder ① to pad 2. Meter: pad 2 continuous to
@@ -211,8 +229,13 @@ live shot will.
    `at_mv` at -300..+1000 us. The number to read is the time at which the rail
    is inside 0.2-0.3 V, and how long it stays there.
 5. Stop conditions: the rail never reaches 0.3 V; the minimum is above 0.3 V
-   (the network cannot go deep enough); the rail is still low at +150 us
-   (PGOOD/OVP chain risk, do not shoot live).
+   (the network cannot go deep enough); the rail is still low 150 us after
+   the restore time (`t_last + post_us`), i.e. the controller latched: power
+   cycle, do not shoot live.
+6. Return to normal mode before any live shot: after the last `g` the rail is
+   back at the stock CCR, so `persist` stores the same value and leaves calib.
+   `status` must show `mode=normal ccr=<stock_ccr>`; a `glitch` in calib mode
+   never releases the card (`rst=held`) and is not evidence.
 
 ## 8. Direct-network upgrade
 
@@ -263,8 +286,9 @@ sudo python3 scripts/glitch/campaign.py --bdf <bdf> --execute --dips 2 \
 ```
 
 The campaign refuses a bound driver, a calib-mode Pico, a missing slot, a held
-reset, a `ccr` away from `stock_ccr`, and any dip that is not at least 2 CCR
-below stock. It logs `eff_steps`, `eff_post`, `eff_first`, `eff_last`,
+reset, a `ccr` away from `stock_ccr`, any dip that is not at least 2 CCR below
+stock, and the direct network entirely (one step per shot is not a legal
+direct-network shape). It logs `eff_steps`, `eff_post`, `eff_first`, `eff_last`,
 `eff_restore` from the firmware echo, stops on the first goldilocks verdict and
 never sends a `pulse`. Stop the sweep as soon as the window is reported: the
 next shot resets the card away from it.
@@ -288,6 +312,11 @@ next shot resets the card away from it.
 - `GP22` low or high-Z only, never driven high.
 - ① goes on only after `R568` is removed and only on pad 2.
 - Never reuse a CCR table from the other network.
+- `transfer` and `set` refuse with `PEX_RST` released: on a live card the
+  first level would droop the rail. Only the servo may move the rail while
+  the GPU runs, and only by single CCR steps.
+- `w` refuses a stock below CCR 70: a stray low duty must not become the
+  value every boot uses.
 - Rail about 0 after a shot and the card not back after `release` + rescan ->
   power-cycle, no retry.
 - Long soaks at a low duty only with `PEX_RST` held, and only for seconds.
@@ -304,4 +333,4 @@ next shot resets the card away from it.
 | Sense timing relative to the release | decides which `t_us` can work | window sweep |
 | `U503` PGOOD chain | a drop takes PEXVDD and NVVDD with it | depth steps at `TP514`/`TP510` |
 | Manli refdes parity | boardview is an MSI reference | §6 continuity checks |
-| `R316` / `R564` population | MSI reference fits both as 0 Ohm links (`REFIN_RC`/`REFADJ`); an open card changes what those nodes see | visual + meter, §6 step 4 |
+| `R316` / `R564` population | both are option links that must be open; fitted, they tie `REFIN_RC` to a 1V8 pull-up (REFIN 1.21 V) or the `REFADJ` buffer to the `TMON` bus | meter, §6 step 4 |

@@ -55,7 +55,8 @@ sudo python3 scripts/glitch/pico_vid.py erase-stock
 sudo python3 scripts/glitch/pico_vid.py release
 sudo python3 scripts/glitch/pico_vid.py record-v0 --out artifacts/90hx/msvdd_v0.json
 
-# after R568 removal and wire 1: measure the transfer, then servo and persist
+# after R568 removal and wire 1: measure the transfer (reset must be held), then servo and persist
+sudo python3 scripts/glitch/pico_vid.py prepare
 sudo python3 scripts/glitch/pico_vid.py transfer --ccrs 60,80,100,120 --hold 1.0
 sudo python3 scripts/glitch/pico_vid.py calibrate --v0 <counts> --persist --refine
 

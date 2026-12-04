@@ -7,8 +7,8 @@ with the meter before it is used. Wiring and levels: `90hx-msvdd-glitch.md` §2.
 ## 1. `PEX_RST*` pad (②)
 
 - Net: slot-side `PEX_RST*` (CN5001 A11), 3.3 V push-pull, high-Z at rest.
-- Point: the probe pad on the slot side of the card, same pad the NVVDD work
-  used.
+- Point: the bare probe pad on the slot side of the card, beside `U811`
+  (red circle in the photo).
 - Meter, card unpowered: the pad is not shorted to GND or to 3.3 V.
 - Use: `GP22` drives it low or leaves it high-Z. Never drive it high.
 
