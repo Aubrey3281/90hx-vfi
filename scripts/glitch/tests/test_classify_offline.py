@@ -30,6 +30,24 @@ class ClassifyValuesTest(unittest.TestCase):
         self.assertFalse(result["goldilocks"])
         self.assertIn("crc_h0_5", result["failing"])
 
+    def test_dsov_sentinel_is_not_a_window(self):
+        # An unreadable BAR0 returns 0xBADF1020 / 0xFFFFFFFx, whose bit0 is
+        # clear; only a real 0 may report the window.
+        result = gc.classify_values(0xBADF1020, 0x4555, 0xFFFFFFFF, link=True)
+        self.assertFalse(result["goldilocks"])
+        self.assertEqual(result["failing"], ["dsov_zero"])
+        self.assertFalse(result["dsov_valid"])
+
+    def test_crc_sentinel_is_not_a_window(self):
+        result = gc.classify_values(0, 0xBADF5040, 0xFFFFFFFF, link=True)
+        self.assertFalse(result["goldilocks"])
+        self.assertIn("crc_h0_5", result["failing"])
+
+    def test_dsov_outside_zero_one_is_invalid(self):
+        result = gc.classify_values(2, 0x4555, 0xFFFFFFFF, link=True)
+        self.assertFalse(result["goldilocks"])
+        self.assertFalse(result["dsov_valid"])
+
     def test_link_down_blocks_goldilocks(self):
         result = gc.classify_values(0, 0x4555, 0xFFFFFFFF, link=False)
         self.assertFalse(result["goldilocks"])

@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -27,15 +28,18 @@ def make_card(script, timeout=0.2):
     return pico_vid.Card(FakeLink(script), timeout=timeout)
 
 
-STATUS_EMPTY_SLOT = ("pwmvid clk=150MHz mode=calib wrap=221 ccr=67 "
-                     "duty=30.18% adc=812 mv=654 stock=0 flash=none rst=hz")
+STATUS_EMPTY_SLOT = ("pwmvid clk=150MHz net=stock mode=calib wrap=221 ccr=100 "
+                     "duty=45.05% adc=812 mv=654 stock=0 flash=none lim=150 "
+                     "rst=hz")
+STATUS_STORED_SLOT = ("pwmvid clk=150MHz net=stock mode=normal wrap=221 "
+                      "ccr=100 duty=45.05% adc=812 mv=654 stock=100 "
+                      "flash=valid lim=115 rst=hz")
 
 
 class StatusAndAdcTest(unittest.TestCase):
     def test_status_parses_firmware_line(self):
         card = make_card([
-            "pwmvid clk=150MHz mode=calib wrap=221 ccr=67 duty=30.18% "
-            "adc=812 mv=654 stock=0 flash=none",
+            STATUS_EMPTY_SLOT,
             "ok",
         ])
         status = card.status()
@@ -43,10 +47,12 @@ class StatusAndAdcTest(unittest.TestCase):
         self.assertEqual(status["clk"], 150)
         self.assertEqual(status["mode"], "calib")
         self.assertEqual(status["wrap"], 221)
-        self.assertEqual(status["ccr"], 67)
-        self.assertAlmostEqual(status["duty"], 30.18)
+        self.assertEqual(status["ccr"], 100)
+        self.assertAlmostEqual(status["duty"], 45.05)
         self.assertEqual(status["adc"], 812)
         self.assertEqual(status["flash"], "none")
+        self.assertEqual(status["net"], "stock")
+        self.assertEqual(status["lim"], 150)
 
     def test_adc_parses(self):
         card = make_card(["adc avg=812 n=12345 mv=654", "ok"])
@@ -56,35 +62,55 @@ class StatusAndAdcTest(unittest.TestCase):
 class CommandFrameTest(unittest.TestCase):
     def test_glitch_frame(self):
         card = make_card([
-            "glitch done dip=60 pw=50 gap=50 pulses=3 delay=117 post=200 "
-            "adc=800 steps=9 trace=ok",
+            "glitch done steps=1 post=200 first=-60 last=-60 restore=100 "
+            "adc=800 trace=ok rst=hz",
             "ok",
         ])
-        summary = card.glitch(60, pw=50, gap=50, pulses=3, delay=117, post=200)
-        self.assertEqual(card.link.writes, ["g 60 50 50 3 117 200"])
-        self.assertEqual(summary["adc"], 800)
+        summary = card.glitch([(-60, 6)], post=200)
+        self.assertEqual(card.link.writes, ["g 200 -60:6"])
+        self.assertEqual(summary["restore"], 100)
         self.assertEqual(summary["trace"], "ok")
+        self.assertEqual(summary["steps"], 1)
 
-    def test_glitch_returns_echoed_effective_values(self):
+    def test_glitch_two_level_frame(self):
         card = make_card([
-            "glitch done dip=60 pw=5 gap=5 pulses=16 delay=5000 post=100000 "
-            "adc=800 steps=36 trace=ok rst=hz",
+            "glitch done steps=2 post=350 first=-200 last=-50 restore=104 "
+            "adc=800 trace=ok rst=hz",
             "ok",
         ])
-        summary = card.glitch(60, pw=1, gap=1, pulses=99, delay=9999,
-                              post=200000)
-        self.assertEqual(card.link.writes, ["g 60 1 1 99 9999 200000"])
-        self.assertEqual(summary["pw"], 5)
-        self.assertEqual(summary["gap"], 5)
-        self.assertEqual(summary["pulses"], 16)
-        self.assertEqual(summary["delay"], 5000)
-        self.assertEqual(summary["post"], 100000)
-        self.assertEqual(summary["steps"], 36)
+        summary = card.glitch([(-200, 56), (-50, 31)], post=350)
+        self.assertEqual(card.link.writes, ["g 350 -200:56 -50:31"])
+        self.assertEqual(summary["first"], -200)
+        self.assertEqual(summary["last"], -50)
+
+    def test_glitch_echo_has_all_keys(self):
+        card = make_card([
+            "glitch done steps=1 post=200 first=0 last=0 restore=100 adc=800 "
+            "trace=ok rst=hz",
+            "ok",
+        ])
+        summary = card.glitch([(0, 60)])
+        for key in pico_vid.GLITCH_ECHO_KEYS:
+            self.assertIn(key, summary)
 
     def test_glitch_missing_echo_field_raises(self):
-        card = make_card(["glitch done dip=60 adc=800 trace=ok", "ok"])
+        card = make_card([
+            "glitch done post=200 first=-60 last=-60 restore=100 adc=800 "
+            "trace=ok",
+            "ok",
+        ])
         with self.assertRaises(pico_vid.CardError):
-            card.glitch(60)
+            card.glitch([(-60, 6)])
+
+    def test_glitch_rejects_out_of_range(self):
+        card = make_card([])
+        with self.assertRaises(ValueError):
+            card.glitch([(0, 6)] * 9)
+        with self.assertRaises(ValueError):
+            card.glitch([(20001, 6)])
+        with self.assertRaises(ValueError):
+            card.glitch([(0, 6)], post=100001)
+        self.assertEqual(card.link.writes, [])
 
     def test_servo_frame_and_report(self):
         card = make_card([
@@ -119,56 +145,23 @@ class CommandFrameTest(unittest.TestCase):
             card.servo(812)
 
 
-class RuntTest(unittest.TestCase):
-    def test_runt_frame_and_echo(self):
+class TransferTest(unittest.TestCase):
+    def test_transfer_records_each_level(self):
         card = make_card([
-            "runt done a=100 b=200 c=300 n=1 ameas=107 bmeas=207 cmeas=307 "
-            "rst=hz",
-            "ok",
+            "duty ccr=60 duty=27.03%", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "duty ccr=80 duty=36.04%", "ok",
+            "adc avg=800 n=100 mv=645", "ok",
         ])
-        summary = card.runt(100, 200, 300)
-        self.assertEqual(card.link.writes, ["z 100 200 300 1"])
-        self.assertEqual(summary["a"], 100)
-        self.assertEqual(summary["n"], 1)
-        self.assertEqual(summary["ameas"], 107)
-        self.assertEqual(summary["rst"], "hz")
-
-    def test_runt_passes_n_and_echoes_clamped_values(self):
-        card = make_card([
-            "runt done a=0 b=100000000 c=100000000 n=16 ameas=0 "
-            "bmeas=100000007 cmeas=100000007 rst=hz",
-            "ok",
-        ])
-        summary = card.runt(-5, 200000000, 200000000, 99)
-        self.assertEqual(card.link.writes, ["z -5 200000000 200000000 99"])
-        self.assertEqual(summary["a"], 0)
-        self.assertEqual(summary["b"], 100000000)
-        self.assertEqual(summary["n"], 16)
-
-    def test_runt_missing_echo_field_raises(self):
-        card = make_card([
-            "runt done a=100 b=200 c=300 n=1 ameas=107 bmeas=207 rst=hz",
-            "ok",
-        ])
-        with self.assertRaises(pico_vid.CardError) as ctx:
-            card.runt(100, 200, 300)
-        self.assertIn("cmeas", str(ctx.exception))
-
-    def test_runt_calib_reports_held_reset(self):
-        card = make_card([
-            "runt done a=100 b=200 c=300 n=2 ameas=107 bmeas=0 cmeas=307 "
-            "rst=held",
-            "ok",
-        ])
-        summary = card.runt(100, 200, 300, 2)
-        self.assertEqual(card.link.writes, ["z 100 200 300 2"])
-        self.assertEqual(summary["rst"], "held")
-        self.assertEqual(summary["bmeas"], 0)
+        rows = card.transfer([60, 80], hold_s=0)
+        self.assertEqual(card.link.writes, ["d 60", "s", "d 80", "s"])
+        self.assertEqual(rows, [{"ccr": 60, "avg": 700, "mv": 564},
+                               {"ccr": 80, "avg": 800, "mv": 645}])
 
 
 class ErrorPathTest(unittest.TestCase):
     def test_firmware_err_line_raises(self):
-        card = make_card(["err ccr-range 2..219"])
+        card = make_card(["err ccr-range 2..150"])
         with self.assertRaises(pico_vid.CardError) as ctx:
             card.status()
         self.assertIn("ccr-range", str(ctx.exception))
@@ -209,6 +202,16 @@ class TraceTest(unittest.TestCase):
                          [-3000.0, -2998.0, -2996.0, -2994.0])
         self.assertIsNone(pico_vid.trace_times({}, 4))
 
+    def test_summary_reports_depth_and_edge_voltages(self):
+        header = {"first": 1500, "t0": 1500, "ns_per": 2000}
+        summary = pico_vid.trace_summary(header, [4095, 2048, 1024, 512])
+        self.assertEqual(summary["min_mv"], 412.6)
+        self.assertEqual(summary["min_at_us"], 6.0)
+        self.assertEqual(summary["max_mv"], 3300.0)
+        self.assertEqual(summary["max_at_us"], 0.0)
+        self.assertEqual(summary["at_mv"]["-300"], 3300.0)
+        self.assertEqual(summary["at_mv"]["1000"], 412.6)
+
     def test_trace_without_capture_raises(self):
         card = make_card(["err no-glitch-capture (run 'g' first)"])
         with self.assertRaises(pico_vid.CardError):
@@ -219,11 +222,13 @@ class PersistGuardTest(unittest.TestCase):
     def test_unstable_idle_does_not_persist(self):
         card = make_card([
             STATUS_EMPTY_SLOT, "ok",
-            "calib prepared ccr=67 duty=30.18% rst=low", "ok",
+            "calib prepared ccr=100 duty=45.05% rst=low", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
             "adc avg=700 n=100 mv=564", "ok",
             "servo follow delta=9",
-            "servo step ccr=67 duty=30.18% adc=812",
-            "servo done ccr=67 adc=812 target=812 status=OK", "ok",
+            "servo step ccr=68 duty=30.63% adc=812",
+            "servo done ccr=68 adc=812 target=812 status=OK", "ok",
             "rst high-z", "ok",
         ] + [part for v in (800, 830, 805, 835)
              for part in ("adc avg=%d n=100 mv=654" % v, "ok")]
@@ -238,9 +243,11 @@ class ReleaseFirstTest(unittest.TestCase):
     def test_release_first_orders_release_servo_pulse(self):
         card = make_card([
             STATUS_EMPTY_SLOT, "ok",
-            "calib prepared ccr=67 duty=30.18% rst=low", "ok",
-            "rst high-z", "ok",
+            "calib prepared ccr=100 duty=45.05% rst=low", "ok",
             "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "rst high-z", "ok",
             "servo follow delta=4",
             "servo step ccr=68 duty=30.63% adc=820",
             "servo done ccr=68 adc=820 target=812 status=CLOSEST_BACK", "ok",
@@ -253,28 +260,27 @@ class ReleaseFirstTest(unittest.TestCase):
         out = pico_vid.calibrate(card, 812, release_first=True,
                                  boot_settle=0, settle=2.0)
         self.assertEqual(card.link.writes,
-                         ["v", "p", "J", "s", "c 812", "r", "s", "s", "s", "s"])
+                         ["v", "p", "s", "s", "s", "J", "c 812", "r",
+                          "s", "s", "s", "s"])
         self.assertEqual(out["servo"]["done"]["ccr"], 68)
         self.assertFalse(out["persisted"])
 
 
 class CalibrationModeTest(unittest.TestCase):
-    STATUS_CALIB_HZ = STATUS_EMPTY_SLOT
-
     def test_prepare_frame(self):
-        card = make_card(["calib prepared ccr=67 duty=30.18% rst=low", "ok"])
+        card = make_card(["calib prepared ccr=100 duty=45.05% rst=low", "ok"])
         card.prepare()
         self.assertEqual(card.link.writes, ["p"])
 
     def test_erase_frame(self):
         card = make_card([
-            "stock erased; calib prepared ccr=67 duty=30.18% rst=low", "ok"])
+            "stock erased; calib prepared ccr=100 duty=45.05% rst=low", "ok"])
         card.erase_stock()
         self.assertEqual(card.link.writes, ["e"])
 
     def test_record_v0_requires_passive(self):
         card = make_card([
-            self.STATUS_CALIB_HZ, "ok",
+            STATUS_EMPTY_SLOT, "ok",
             "adc avg=812 n=100 mv=654", "ok",
             "adc avg=816 n=100 mv=657", "ok",
         ])
@@ -284,50 +290,71 @@ class CalibrationModeTest(unittest.TestCase):
         self.assertEqual(card.link.writes, ["v", "s", "s"])
 
     def test_record_v0_rejects_normal_mode(self):
-        card = make_card([
-            "pwmvid clk=150MHz mode=normal wrap=221 ccr=100 duty=45.05% "
-            "adc=812 mv=654 stock=100 flash=valid rst=hz", "ok",
-        ])
+        card = make_card([STATUS_STORED_SLOT, "ok"])
         with self.assertRaises(pico_vid.CardError):
             pico_vid.record_v0(card, samples=1)
 
     def test_record_v0_rejects_held_reset(self):
         card = make_card([
-            self.STATUS_CALIB_HZ.replace("rst=hz", "rst=low"), "ok"])
+            STATUS_EMPTY_SLOT.replace("rst=hz", "rst=low"), "ok"])
         with self.assertRaises(pico_vid.CardError):
             pico_vid.record_v0(card, samples=1)
 
     def test_calibrate_refuses_when_stock_slot_stored(self):
-        card = make_card([
-            "pwmvid clk=150MHz mode=normal wrap=221 ccr=100 duty=45.05% "
-            "adc=812 mv=654 stock=100 flash=valid rst=hz", "ok",
-        ])
+        card = make_card([STATUS_STORED_SLOT, "ok"])
         with self.assertRaises(pico_vid.CardError) as ctx:
             pico_vid.calibrate(card, 812, persist=True, settle=0)
         self.assertIn("erase-stock", str(ctx.exception))
         self.assertEqual(card.link.writes, ["v"])
 
-    def test_calibrate_refuses_when_30pct_does_not_drop(self):
+    def test_calibrate_rejects_v0_out_of_band(self):
+        card = make_card([STATUS_EMPTY_SLOT, "ok"])
+        with self.assertRaises(pico_vid.CardError) as ctx:
+            pico_vid.calibrate(card, 200, persist=False, settle=0)
+        self.assertIn("400..1400", str(ctx.exception))
+        self.assertEqual(card.link.writes, ["v"])
+
+    def test_calibrate_aborts_on_not_following(self):
         card = make_card([
             STATUS_EMPTY_SLOT, "ok",
-            "calib prepared ccr=67 duty=30.18% rst=low", "ok",
-            "adc avg=812 n=100 mv=654", "ok",
+            "calib prepared ccr=100 duty=45.05% rst=low", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "servo status=NOT_FOLLOWING ccr=100 adc=700 target=812",
+            "err not-following",
         ])
         with self.assertRaises(pico_vid.CardError) as ctx:
-            pico_vid.calibrate(card, 812, persist=True, settle=0,
-                               prepare_timeout=0)
-        self.assertIn("did not drop", str(ctx.exception))
-        self.assertEqual(card.link.writes, ["v", "p", "s"])
+            pico_vid.calibrate(card, 812, persist=True, settle=0)
+        self.assertIn("not-following", str(ctx.exception))
+        self.assertEqual(card.link.writes,
+                         ["v", "p", "s", "s", "s", "c 812"])
+
+    def test_calibrate_aborts_on_ccr_limit(self):
+        card = make_card([
+            STATUS_EMPTY_SLOT, "ok",
+            "calib prepared ccr=100 duty=45.05% rst=low", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "servo done ccr=150 adc=800 target=812 status=CCR_LIMIT", "ok",
+        ])
+        with self.assertRaises(pico_vid.CardError) as ctx:
+            pico_vid.calibrate(card, 812, persist=True, settle=0)
+        self.assertIn("CCR_LIMIT", str(ctx.exception))
+        self.assertNotIn("J", card.link.writes)
         self.assertNotIn("w", card.link.writes)
 
     def test_calibrate_prepares_then_servos(self):
         card = make_card([
             STATUS_EMPTY_SLOT, "ok",
-            "calib prepared ccr=67 duty=30.18% rst=low", "ok",
+            "calib prepared ccr=100 duty=45.05% rst=low", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
             "adc avg=700 n=100 mv=564", "ok",
             "servo follow delta=9",
-            "servo step ccr=67 duty=30.18% adc=812",
-            "servo done ccr=67 adc=812 target=812 status=OK", "ok",
+            "servo step ccr=68 duty=30.63% adc=812",
+            "servo done ccr=68 adc=812 target=812 status=OK", "ok",
             "rst high-z", "ok",
             "adc avg=813 n=100 mv=655", "ok",
             "adc avg=813 n=100 mv=655", "ok",
@@ -335,94 +362,41 @@ class CalibrationModeTest(unittest.TestCase):
             "adc avg=813 n=100 mv=655", "ok",
         ])
         out = pico_vid.calibrate(card, 812, persist=False, settle=2.0)
-        self.assertEqual(card.link.writes, ["v", "p", "s", "c 812", "J", "s",
-                                            "s", "s", "s"])
+        self.assertEqual(card.link.writes, ["v", "p", "s", "s", "s", "c 812",
+                                            "J", "s", "s", "s", "s"])
         self.assertEqual(out["idle"]["avg"], 813)
         self.assertFalse(out["persisted"])
 
     def test_calibrate_persists_when_idle_matches(self):
         card = make_card([
             STATUS_EMPTY_SLOT, "ok",
-            "calib prepared ccr=67 duty=30.18% rst=low", "ok",
+            "calib prepared ccr=100 duty=45.05% rst=low", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
+            "adc avg=700 n=100 mv=564", "ok",
             "adc avg=700 n=100 mv=564", "ok",
             "servo follow delta=9",
-            "servo step ccr=67 duty=30.18% adc=812",
-            "servo done ccr=67 adc=812 target=812 status=OK", "ok",
+            "servo step ccr=68 duty=30.63% adc=812",
+            "servo done ccr=68 adc=812 target=812 status=OK", "ok",
             "rst high-z", "ok",
             "adc avg=813 n=100 mv=655", "ok",
             "adc avg=813 n=100 mv=655", "ok",
             "adc avg=813 n=100 mv=655", "ok",
             "adc avg=813 n=100 mv=655", "ok",
-            "stock ccr=67 saved rst=hz", "ok",
+            "stock ccr=68 net=stock saved rst=hz", "ok",
         ])
         out = pico_vid.calibrate(card, 812, persist=True, settle=2.0)
         self.assertTrue(out["persisted"])
         self.assertEqual(card.link.writes[-1], "w")
 
 
-class I2CTest(unittest.TestCase):
-    def test_scan_parses_addresses(self):
-        card = make_card(["i2c scan: 20 25 5c", "ok"])
-        self.assertEqual(card.i2c_scan(), [0x20, 0x25, 0x5C])
-        self.assertEqual(card.link.writes, ["i s"])
-
-    def test_empty_scan(self):
-        card = make_card(["i2c scan:", "ok"])
-        self.assertEqual(card.i2c_scan(), [])
-        self.assertEqual(card.link.writes, ["i s"])
-
-    def test_read_frame_and_bytes(self):
-        card = make_card(["i2c ok 00 80", "ok"])
-        self.assertEqual(card.i2c_read(0x25, 0x00, 2), [0x00, 0x80])
-        self.assertEqual(card.link.writes, ["i r 25 00 2"])
-
-    def test_single_byte_read(self):
-        card = make_card(["i2c ok 24", "ok"])
-        self.assertEqual(card.i2c_read(0x25, 0x04), [0x24])
-        self.assertEqual(card.link.writes, ["i r 25 04 1"])
-
-    def test_baud_frame(self):
-        card = make_card(["i2c baud 400000", "ok"])
-        self.assertEqual(card.i2c_baud(400000), 400000)
-        self.assertEqual(card.link.writes, ["i f 400000"])
-
-    def test_release_frame(self):
-        card = make_card(["i2c released", "ok"])
-        self.assertEqual(card.i2c_release(), ["i2c released"])
-        self.assertEqual(card.link.writes, ["i q"])
-
-    def test_bus_low_raises(self):
-        card = make_card(["err i2c-bus-low"])
-        with self.assertRaises(pico_vid.CardError) as ctx:
-            card.i2c_scan()
-        self.assertIn("i2c-bus-low", str(ctx.exception))
-        self.assertEqual(card.link.writes, ["i s"])
-
-    def test_read_error_raises(self):
-        card = make_card(["err i2c -2"])
-        with self.assertRaises(pico_vid.CardError) as ctx:
-            card.i2c_read(0x25, 0x00, 4)
-        self.assertIn("i2c -2", str(ctx.exception))
-
-    def test_bad_usage_raises(self):
-        card = make_card(["err usage i s | i r <addr> <reg> <n> "
-                          "| i f <hz> | i q"])
-        with self.assertRaises(pico_vid.CardError):
-            card.i2c_release()  # any command surfaces the err line
-
-    def test_address_and_length_validated_before_send(self):
-        for args in ((0x07, 0x00, 1), (0x80, 0x00, 1), (0x25, 0x100, 1),
-                     (0x25, 0x00, 0), (0x25, 0x00, 33)):
-            card = make_card([])
-            with self.assertRaises(ValueError):
-                card.i2c_read(*args)
-            self.assertEqual(card.link.writes, [])
-
-    def test_baud_validated_before_send(self):
-        card = make_card([])
-        with self.assertRaises(ValueError):
-            card.i2c_baud(12345)
-        self.assertEqual(card.link.writes, [])
+class RstTestGuardTest(unittest.TestCase):
+    def test_rst_test_refused_in_calib(self):
+        card = make_card([STATUS_EMPTY_SLOT, "ok"])
+        with mock.patch.object(pico_vid, "open_card", return_value=card), \
+                mock.patch.object(pico_vid, "bound_driver", return_value=None):
+            rc = pico_vid.main(["rst-test"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(card.link.writes, ["v"])
 
 
 if __name__ == "__main__":

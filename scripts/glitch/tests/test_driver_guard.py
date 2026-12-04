@@ -48,15 +48,12 @@ class DriverGateTest(unittest.TestCase):
     def test_unbound_allows_everything(self):
         self.assertTrue(pico_vid.driver_gate("record-v0", None))
 
-    def test_bound_glitch_refused_by_default(self):
+    def test_bound_glitch_and_transfer_refused_by_default(self):
         self.assertFalse(pico_vid.driver_gate("glitch", "nvidia"))
+        self.assertFalse(pico_vid.driver_gate("transfer", "nvidia"))
 
     def test_bound_glitch_allowed_on_bench(self):
         self.assertTrue(pico_vid.driver_gate("glitch", "nvidia", True))
-
-    def test_bound_runt_refused_by_default(self):
-        self.assertFalse(pico_vid.driver_gate("runt", "nvidia"))
-        self.assertTrue(pico_vid.driver_gate("runt", "nvidia", True))
 
     def test_v0_never_allowed_with_driver(self):
         self.assertFalse(pico_vid.driver_gate("record-v0", "nvidia", True))

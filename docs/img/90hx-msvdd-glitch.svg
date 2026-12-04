@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" font-family="sans-serif" role="img" aria-label="90HX MSVDD PWMVID injector wiring: GP2 through a 1k/1.2k divider and 100 ohm to R568 pad 2 (U503 pin 39), GP22 to PEX_RST, GP42 to TP513, GND">
+  <rect x="0" y="0" width="1000" height="600" fill="#fff"/>
+  <text x="500" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#000">90HX MSVDD PWMVID wiring (stock card: R972 untouched)</text>
+  <text x="970" y="50" text-anchor="end" font-size="12" fill="#000">Stock net: V = 0.301 + 0.998·D; direct (R570 bridged): V = 1.59·D. Measure, do not trust.</text>
+
+  <!-- Pico -->
+  <rect x="40" y="80" width="220" height="470" rx="8" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="150" y="106" text-anchor="middle" font-weight="700" fill="#000">Pico 2</text>
+  <text x="150" y="124" text-anchor="middle" font-size="12" fill="#000">MSVDD PWMVID firmware</text>
+
+  <rect x="252" y="166" width="8" height="8" fill="#000"/>
+  <text x="244" y="175" text-anchor="end" fill="#000">GP2</text>
+  <rect x="252" y="286" width="8" height="8" fill="#000"/>
+  <text x="244" y="295" text-anchor="end" fill="#000">GP22</text>
+  <rect x="252" y="386" width="8" height="8" fill="#000"/>
+  <text x="244" y="395" text-anchor="end" fill="#000">GP42/ADC2</text>
+  <rect x="252" y="516" width="8" height="8" fill="#000"/>
+  <text x="244" y="525" text-anchor="end" fill="#000">GND</text>
+
+  <!-- card -->
+  <rect x="655" y="60" width="310" height="500" rx="8" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="810" y="86" text-anchor="middle" font-weight="700" fill="#000">Manli 90HX (back side)</text>
+  <text x="810" y="108" text-anchor="middle" font-size="12" fill="#000">U812 / R972 - NVVDD: untouched</text>
+
+  <rect x="675" y="130" width="270" height="110" rx="4" fill="none" stroke="#000" stroke-width="1.5"/>
+  <text x="810" y="152" text-anchor="middle" font-weight="700" fill="#000">U503 - MSVDD controller</text>
+  <text x="810" y="174" text-anchor="middle" fill="#000">pin 39 VID &lt;- wire 1</text>
+  <text x="810" y="196" text-anchor="middle" font-size="12" fill="#000">R568 removed; wire on pad 2</text>
+  <text x="810" y="218" text-anchor="middle" font-size="12" fill="#000">R557 10k to 1V8 / R559 10k to GND</text>
+
+  <rect x="675" y="275" width="270" height="30" rx="4" fill="none" stroke="#000"/>
+  <text x="810" y="294" text-anchor="middle" fill="#000">PEX_RST* pad (slot side)</text>
+
+  <rect x="675" y="375" width="270" height="30" rx="4" fill="none" stroke="#000"/>
+  <text x="810" y="394" text-anchor="middle" fill="#000">TP513 - MSVDD_SENSE_GPU</text>
+
+  <rect x="675" y="505" width="270" height="30" rx="4" fill="none" stroke="#000"/>
+  <text x="810" y="524" text-anchor="middle" fill="#000">GND (screw hole, no probe)</text>
+
+  <!-- wire 1: GP2 -> divider -> U503 pin 39 -->
+  <line x1="260" y1="170" x2="300" y2="170" stroke="#000" stroke-width="1.5"/>
+  <rect x="300" y="146" width="180" height="48" rx="4" fill="none" stroke="#000"/>
+  <text x="390" y="165" text-anchor="middle" font-size="12" fill="#000">R1 1k / R2 1.2k -&gt; 1.8 V</text>
+  <text x="390" y="183" text-anchor="middle" font-size="12" fill="#000">R3 100 Ohm series</text>
+  <line x1="480" y1="170" x2="675" y2="170" stroke="#000" stroke-width="1.5"/>
+  <text x="570" y="162" text-anchor="middle" fill="#000">wire 1</text>
+
+  <!-- wire 2 -->
+  <line x1="260" y1="290" x2="675" y2="290" stroke="#000" stroke-width="1.5"/>
+  <text x="440" y="282" text-anchor="middle" fill="#000">wire 2</text>
+
+  <!-- wire 3 -->
+  <line x1="260" y1="390" x2="675" y2="390" stroke="#000" stroke-width="1.5"/>
+  <text x="440" y="382" text-anchor="middle" fill="#000">wire 3</text>
+  <text x="440" y="411" text-anchor="middle" font-size="12" fill="#000">return: TP512</text>
+
+  <!-- wire 4 -->
+  <line x1="260" y1="520" x2="675" y2="520" stroke="#000" stroke-width="1.5"/>
+  <text x="440" y="512" text-anchor="middle" fill="#000">wire 4</text>
+
+  <!-- notes -->
+  <text x="40" y="576" font-size="12" fill="#000">R568 pin 1 = GPU GPIO28 (open after removal); pin 2 = U503 pin 39.</text>
+  <text x="40" y="592" font-size="12" fill="#000">GP2 high-Z puts 0.28 V on the VID net = 0 % duty. Power the Pico first; never reset it while the card is on.</text>
+</svg>

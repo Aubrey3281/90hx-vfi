@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Grid campaign for the 90HX PWMVID injector.
+"""Grid campaign for the 90HX MSVDD PWMVID injector.
 
 Default is a dry run: the attempt plan is written as JSONL and no serial port
 or BAR0 is opened.  `--execute` is required to touch hardware.
 
-Each attempt issues one firmware glitch (`g`), then classifies the card with
-scripts/glitch/ga102_classify.py and appends one JSON line to --log.  The run
-stops on the first goldilocks verdict.
+Each attempt issues one firmware glitch (`g`): one dip step at `start_us`,
+restored after `hold_us`.  It then classifies the card with
+scripts/glitch/ga102_classify.py and appends one JSON line to --log (default
+artifacts/90hx/msvdd_attempts.jsonl).  The row also carries FUSECTRL so a shot
+whose sense did not run is not counted.  The run stops on the first goldilocks
+verdict.
 """
 from __future__ import annotations
 
@@ -23,34 +26,39 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import ga102_classify  # noqa: E402
-from pico_vid import CCR_MAX, CCR_MIN, Card, open_card  # noqa: E402
+from pico_vid import Card, fold_negative_values, open_card  # noqa: E402
 
-DEFAULT_GAP = 50
-DEFAULT_PULSES = 3
-DEFAULT_POST = 200
+DEFAULT_LOG = Path(__file__).resolve().parents[2] / "artifacts" / "90hx" / \
+    "msvdd_attempts.jsonl"
 
 
-def build_grid(deltas: list[int], pws: list[int], delays: list[int],
+def build_grid(dips: list[int], starts: list[int], holds: list[int],
                budget: int | None = None) -> list[dict[str, int]]:
-    plan = [{"delta": delta, "pw": pw, "delay": delay}
-            for delta in sorted(set(deltas))
-            for pw in sorted(set(pws))
-            for delay in sorted(set(delays))]
+    plan = [{"dip_ccr": dip, "start_us": start, "hold_us": hold}
+            for dip in sorted(set(dips))
+            for start in sorted(set(starts))
+            for hold in sorted(set(holds))]
     if budget is not None:
         plan = plan[:budget]
     return plan
 
 
-def plan_rows(plan: list[dict[str, int]],
-              stock_ccr: int | None = None) -> list[dict[str, Any]]:
+def validate_plan(plan: list[dict[str, int]], stock: int) -> None:
+    """Refuse a plan whose dips are not real dips below the stock CCR."""
+    for item in plan:
+        dip = item["dip_ccr"]
+        if dip >= stock:
+            raise SystemExit(
+                f"dip {dip} is at or above stock_ccr {stock}: not a dip")
+        if stock - dip < 2:
+            raise SystemExit(
+                f"dip {dip} is less than 2 CCR below stock_ccr {stock}")
+
+
+def plan_rows(plan: list[dict[str, int]]) -> list[dict[str, Any]]:
     rows = []
     for attempt, item in enumerate(plan, 1):
-        rows.append({
-            "attempt": attempt,
-            **item,
-            "dip_ccr": (stock_ccr - item["delta"]
-                        if stock_ccr is not None else None),
-        })
+        rows.append({"attempt": attempt, **item})
     return rows
 
 
@@ -63,9 +71,9 @@ def _write_rows(path: str | None, rows: list[dict[str, Any]],
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def dry_run(plan: list[dict[str, int]], stock_ccr: int | None,
+def dry_run(plan: list[dict[str, int]],
             log_path: str | None) -> list[dict[str, Any]]:
-    rows = plan_rows(plan, stock_ccr)
+    rows = plan_rows(plan)
     _write_rows(log_path, rows)
     return rows
 
@@ -73,18 +81,16 @@ def dry_run(plan: list[dict[str, int]], stock_ccr: int | None,
 def _effective_fields(echo: dict[str, Any]) -> dict[str, Any]:
     """The values the firmware actually used, for the JSONL attempt row."""
     return {
-        "eff_dip_ccr": echo["dip"],
-        "eff_pw": echo["pw"],
-        "eff_gap": echo["gap"],
-        "eff_pulses": echo["pulses"],
-        "eff_delay": echo["delay"],
+        "eff_steps": echo["steps"],
         "eff_post": echo["post"],
-        "steps": echo["steps"],
+        "eff_first": echo["first"],
+        "eff_last": echo["last"],
+        "eff_restore": echo["restore"],
     }
 
 
 def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
-             gap: int, pulses: int, post: int, log_path: str | None,
+             log_path: str | None,
              classifier: Callable[..., dict[str, Any]] | None = None,
              link_retry_s: float = 1.0,
              ) -> list[dict[str, Any]]:
@@ -92,7 +98,8 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
     driver = Path(f"/sys/bus/pci/devices/{bdf}/driver")
     if driver.is_symlink():
         raise SystemExit(f"{bdf} has {driver.resolve().name} bound; unbind and "
-                         "disable the boot-time GPU stack first (doc §7.3)")
+                         "disable the boot-time GPU stack first "
+                         "(docs/90hx-msvdd-glitch.md §11)")
     status = card.status()
     if status.get("mode") != "normal":
         raise SystemExit(
@@ -105,19 +112,16 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
     if status.get("rst") != "hz":
         raise SystemExit("PEX_RST is held low; release it before a campaign")
     stock = int(status["stock"])
-    if not CCR_MIN <= stock <= CCR_MAX:
-        raise SystemExit(f"stored stock_ccr {stock} outside {CCR_MIN}..{CCR_MAX}")
-    dips = [stock - item["delta"] for item in plan]
-    for item, dip in zip(plan, dips):
-        if not CCR_MIN <= dip <= CCR_MAX:
-            raise SystemExit(
-                f"delta {item['delta']} gives dip {dip}, outside "
-                f"{CCR_MIN}..{CCR_MAX} for stock_ccr {stock}")
+    if status.get("ccr") != stock:
+        raise SystemExit(
+            f"ccr {status.get('ccr')} is not the stock CCR {stock}; reboot the "
+            "card or persist the stock CCR before a campaign")
+    validate_plan(plan, stock)
 
     rows: list[dict[str, Any]] = []
-    for attempt, (item, dip) in enumerate(zip(plan, dips), 1):
-        echo = card.glitch(dip, pw=item["pw"], gap=gap, pulses=pulses,
-                           delay=item["delay"], post=post)
+    for attempt, item in enumerate(plan, 1):
+        echo = card.glitch([(item["start_us"], item["dip_ccr"])],
+                           post=item["hold_us"])
         try:
             verdict = classifier(bdf=bdf)
         except ga102_classify.CardLinkDown as first_exc:
@@ -131,10 +135,12 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
                 row = {
                     "attempt": attempt,
                     "utc": datetime.now(timezone.utc).isoformat(),
-                    "delta": item["delta"], "pw": item["pw"],
-                    "delay": item["delay"], "dip_ccr": dip,
+                    "dip_ccr": item["dip_ccr"],
+                    "start_us": item["start_us"],
+                    "hold_us": item["hold_us"],
                     "pci_link": False, "goldilocks": False,
                     "failing": ["pci_link"], "error": str(exc),
+                    "fusectrl": None, "fusectrl_idle": None,
                     **_effective_fields(echo),
                 }
                 rows.append(row)
@@ -147,14 +153,15 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
         row = {
             "attempt": attempt,
             "utc": datetime.now(timezone.utc).isoformat(),
-            "delta": item["delta"],
-            "pw": item["pw"],
-            "delay": item["delay"],
-            "dip_ccr": dip,
+            "dip_ccr": item["dip_ccr"],
+            "start_us": item["start_us"],
+            "hold_us": item["hold_us"],
             "dsov": verdict["dsov"],
             "crc_status": verdict.get("crc_status"),
             "crc_h0": verdict["crc_h0"],
             "plm_fusectrl": verdict["plm_fusectrl"],
+            "fusectrl": verdict.get("fusectrl"),
+            "fusectrl_idle": verdict.get("fusectrl_idle"),
             "goldilocks": verdict["goldilocks"],
             "failing": verdict["failing"],
             **_effective_fields(echo),
@@ -162,6 +169,10 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
         _write_rows(log_path, [row], mode="a")
+        if verdict.get("fusectrl_idle") is False:
+            print(f"WARN attempt {attempt}: FUSECTRL="
+                  f"0x{verdict['fusectrl']:08X} is not IDLE; sense did not run",
+                  flush=True)
         if verdict["goldilocks"]:
             break
     return rows
@@ -176,38 +187,43 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", default="/dev/ttyACM0")
     ap.add_argument("--bdf")
     ap.add_argument("--stock-ccr", type=int,
-                    help="stock CCR for dry-run dip numbers")
-    ap.add_argument("--deltas", default="6,12,18",
-                    help="CCR deltas below stock_ccr")
-    ap.add_argument("--pws", default="50,100", help="dip low times, us")
-    ap.add_argument("--delays", default="80,120",
-                    help="dip start before PEX_RST release, us")
-    ap.add_argument("--gap", type=int, default=DEFAULT_GAP)
-    ap.add_argument("--pulses", type=int, default=DEFAULT_PULSES)
-    ap.add_argument("--post", type=int, default=DEFAULT_POST)
+                    help="stock CCR; a dry run needs it, --execute reads it "
+                         "from the firmware")
+    ap.add_argument("--dips", required=True,
+                    help="dip CCRs, one dip step per shot")
+    ap.add_argument("--starts", default="-60,-40,-20,0",
+                    help="step time before the PEX_RST release, us")
+    ap.add_argument("--holds", default="200,300",
+                    help="restore hold after the step, us")
     ap.add_argument("--budget", type=int, default=200)
     ap.add_argument("--log")
     ap.add_argument("--execute", action="store_true",
                     help="arm real glitches (default: dry run)")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(fold_negative_values(
+        list(sys.argv[1:] if argv is None else argv), ("--starts",)))
 
-    plan = build_grid(_ints(args.deltas), _ints(args.pws), _ints(args.delays),
+    plan = build_grid(_ints(args.dips), _ints(args.starts), _ints(args.holds),
                       args.budget)
     if not plan:
         raise SystemExit("empty plan")
+    if args.stock_ccr is not None:
+        validate_plan(plan, args.stock_ccr)
+    elif not args.execute:
+        raise SystemExit("a dry run needs --stock-ccr")
+    log = args.log or (str(DEFAULT_LOG) if args.execute else None)
 
     if not args.execute:
-        rows = dry_run(plan, args.stock_ccr, args.log)
+        rows = dry_run(plan, log)
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
         return 0
 
     if not args.bdf:
         raise SystemExit("--execute requires --bdf")
+    print(f"log {log}", flush=True)
     card = open_card(args.port)
     try:
-        run_live(card, args.bdf, plan, args.gap, args.pulses, args.post,
-                 args.log)
+        run_live(card, args.bdf, plan, log)
     finally:
         card.close()
     return 0
