@@ -74,10 +74,12 @@
 #define CCR_MIN 28u                   // steady floor, about 0.20 V at 1.59 V/D
 #define DIP_MIN 20u                   // lowest level allowed inside a `g` step list
 #define STEP_MAX 50u                  // largest drop between two `g` levels (about 0.36 V)
+#define STEP_DWELL 80u                // shortest spacing between two `g` level drops
 #else
 #define CCR_MIN 2u
 #define DIP_MIN 2u
 #define STEP_MAX 0u
+#define STEP_DWELL 0u
 #endif
 
 #define STOCK_SLOT_OFFSET (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
@@ -555,9 +557,10 @@ static bool parse_step(const char *s, long *t_us, long *ccr, const char **p) {
 // `g <post_us> <t_us>:<ccr> [...]`: 1..8 timed CCR steps around the PEX_RST
 // release.  t = 0 is the release; reset is asserted 100 us before the first
 // step (at least 1000 us before t0).  On the direct build no two consecutive
-// levels may drop more than STEP_MAX (a single deep step latches OVP), and the
-// restore level is written at t_last + post_us and again after the loop.
-// `w` refuses a stock below STOCK_FLOOR in both builds.
+// levels may drop more than STEP_MAX and a drop must follow the previous level
+// change by at least STEP_DWELL (a single deep step, or two quick ones, latch
+// OVP), and the restore level is written at t_last + post_us and again after
+// the loop.  `w` refuses a stock below STOCK_FLOOR in both builds.
 static void cmd_glitch(char *line) {
     char *end = NULL;
     long post = strtol(line + 1, &end, 10);
@@ -617,16 +620,29 @@ static void cmd_glitch(char *line) {
     // The direct network's reference is one 16 us pole driven by the REFADJ
     // buffer, and the OVP comparator is ratio based (VFB > 155 % of EAP for
     // 5 us latches the part).  One deep drop outruns the loop; every drop
-    // between consecutive levels is limited, so a deep dip needs a mid step.
+    // between consecutive levels is limited, and a drop must also wait for
+    // the rail to settle at the previous level, otherwise two quick small
+    // drops move the reference like one deep drop.  A deep dip needs a mid
+    // step with a real dwell.
     {
         long prev = (long)cur_ccr;   // the level the rail is at right now
+        int32_t prev_t = 0;
+        bool have_prev = false;
         for (int i = 0; i < n; i++) {
             if (prev - c_in[i] > (long)STEP_MAX) {
                 printf("err step-too-big drop=%ld max=%u\n",
                        prev - c_in[i], STEP_MAX);
                 return;
             }
+            if (have_prev && prev > c_in[i] &&
+                t_in[i] - prev_t < (int32_t)STEP_DWELL) {
+                printf("err step-dwell gap=%ld min=%u\n",
+                       (long)(t_in[i] - prev_t), STEP_DWELL);
+                return;
+            }
             prev = c_in[i];
+            prev_t = t_in[i];
+            have_prev = true;
         }
     }
 #endif

@@ -600,7 +600,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--steps", type=parse_steps, required=True,
                    help="comma-separated t_us:ccr, 1..8 steps, e.g. "
                         "-60:2 or -200:56,-50:31; direct build: no drop over "
-                        "50 CCR between consecutive levels")
+                        "50 CCR, 80 us between drops")
     p.add_argument("--post", type=int, default=200,
                    help="us the last step's level is held before the restore")
     p = sub_parser("transfer",

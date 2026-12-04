@@ -107,6 +107,7 @@ Constraints are network-specific and live in the firmware only:
 | `CCR_MIN` (`d`, steady) | 2 | 28 (about 0.20 V) |
 | `DIP_MIN` (`g` steps) | 2 | 20 |
 | `STEP_MAX` (largest `g` level drop) | none | 50 (about 0.36 V) |
+| `STEP_DWELL` (spacing of two drops) | — | 80 us |
 | `CCR_ABS_MAX` | 150 | 150 (about 1.07 V) |
 | `BOOT_DUTY_PCT` (`p`, `e`, slot-less boot) | 45 % = CCR 100 | 45 % = CCR 100 |
 
@@ -135,8 +136,12 @@ Serial contract (USB CDC, one line per command, every command ends with `ok` or
 - 1..8 steps, `t_us` in -5000..20000, strictly increasing (`err step-order`),
   `ccr` in `DIP_MIN..ccr_limit()`; `post_us` in 0..100000.
 - Direct network: no two consecutive levels may drop more than 50 CCR (about
-  0.36 V), otherwise `err step-too-big`. A deep dip needs a mid level; the
-  stock network has no such limit (its two-pole reference is slower).
+  0.36 V), otherwise `err step-too-big`, and a downward change must come at
+  least 80 us after the previous level change, otherwise `err step-dwell`:
+  two quick small drops move the reference like one deep drop. A deep dip
+  needs a mid level held for a real dwell; the documented -200/-50 profile
+  holds it for 150 us. The stock network has no such limits (its two-pole
+  reference is slower).
 - Reset is asserted at `min(-1000 us, t_first - 100 us)`, so the card is
   already held when the rail moves. A step at `t = 0` runs before the release.
 - Reset is released at t = 0; in calib mode the release is skipped

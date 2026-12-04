@@ -33,10 +33,11 @@ class FirmwareHostContractTest(unittest.TestCase):
         direct = text.index("#if REF_NET_DIRECT")
         other = text.index("#else", direct)
         for literal in ("#define CCR_MIN 28u", "#define DIP_MIN 20u",
-                        "#define STEP_MAX 50u"):
+                        "#define STEP_MAX 50u", "#define STEP_DWELL 80u"):
             self.assertIn(literal, text[direct:other])
         self.assertIn("#define CCR_MIN 2u", text[other:])
         self.assertIn("#define STEP_MAX 0u", text[other:])
+        self.assertIn("#define STEP_DWELL 0u", text[other:])
 
     def test_glitch_has_no_dip_train(self):
         text = FIRMWARE.read_text()
