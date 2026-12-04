@@ -40,9 +40,9 @@ with the meter before it is used. Wiring and levels: `90hx-msvdd-glitch.md` §2.
 
 ![R568 and R570 around U503](img/11_r568_r570_area_photo.jpg)
 
-Stock card, back side: `R568` (lower-left arrow) and `R570` (upper-right arrow)
-around `U503`. Wire ① goes on `R568` pad 2 after removal; the direct build
-bridges `R570`. Both points are in this one frame.
+Stock card, back side, before any wire: `R568` (lower-left arrow) and `R570`
+(upper-right arrow) around `U503`. Wire ① goes on `R568` pad 2 after removal;
+the direct build bridges `R570`. Both points are in this one frame.
 
 ## 4. `R570` / `C550` area (direct network)
 
@@ -54,7 +54,9 @@ bridges `R570`. Both points are in this one frame.
 - Boardview: `R570` at (6248.0, 1307.1) mil, 35 mil from `C530` at
   (6280.7, 1294.8); `C550` at (6254.9, 1120.6) mil, `R573` at
   (6250.0, 1250.0); `R563` (49.9 k, `REFADJ` to GND) at (6345.3, 1265.7) mil.
-- Meter: `R570` about 6.19 k before the bridge, about 0 Ohm after.
+- Meter: `R570` is 6.19 k on its own; in circuit the two pads read lower
+  (`R563` 49.9 k, the `R573`/`R574`/`R577` chain and `R595` 20.5 k sit around
+  them), so the bridge is judged by about 0 Ohm across it.
 - Use: bridge `R570` with a thin blob and Kapton over `C530`; `C550` removal
   is optional.
 - Photo: the same frame as §3; `R570` is the upper-right arrow.
