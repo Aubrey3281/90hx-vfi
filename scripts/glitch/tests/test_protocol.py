@@ -148,15 +148,30 @@ class CommandFrameTest(unittest.TestCase):
 class TransferTest(unittest.TestCase):
     def test_transfer_records_each_level(self):
         card = make_card([
+            "pwmvid clk=150MHz net=stock mode=calib wrap=221 ccr=100 "
+            "duty=45.05% adc=812 mv=654 stock=0 flash=none lim=150 rst=low",
+            "ok",
             "duty ccr=60 duty=27.03%", "ok",
             "adc avg=700 n=100 mv=564", "ok",
             "duty ccr=80 duty=36.04%", "ok",
             "adc avg=800 n=100 mv=645", "ok",
         ])
         rows = card.transfer([60, 80], hold_s=0)
-        self.assertEqual(card.link.writes, ["d 60", "s", "d 80", "s"])
+        self.assertEqual(card.link.writes,
+                         ["v", "d 60", "s", "d 80", "s"])
         self.assertEqual(rows, [{"ccr": 60, "avg": 700, "mv": 564},
                                {"ccr": 80, "avg": 800, "mv": 645}])
+
+    def test_transfer_refused_with_reset_released(self):
+        card = make_card([
+            "pwmvid clk=150MHz net=stock mode=normal wrap=221 ccr=100 "
+            "duty=45.05% adc=812 mv=654 stock=100 flash=valid lim=115 rst=hz",
+            "ok",
+        ])
+        with self.assertRaises(pico_vid.CardError) as ctx:
+            card.transfer([60], hold_s=0)
+        self.assertIn("PEX_RST held low", str(ctx.exception))
+        self.assertEqual(card.link.writes, ["v"])
 
 
 class ErrorPathTest(unittest.TestCase):

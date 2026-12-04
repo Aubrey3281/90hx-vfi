@@ -5,7 +5,9 @@ Default is a dry run: the attempt plan is written as JSONL and no serial port
 or BAR0 is opened.  `--execute` is required to touch hardware.
 
 Each attempt issues one firmware glitch (`g`): one dip step at `start_us`,
-restored after `hold_us`.  It then classifies the card with
+restored after `hold_us`.  One step per shot only works on the stock network;
+the direct network needs a mid level and is run by hand with
+`pico_vid.py glitch --steps`.  It then classifies the card with
 scripts/glitch/ga102_classify.py and appends one JSON line to --log (default
 artifacts/90hx/msvdd_attempts.jsonl).  The row also carries FUSECTRL so a shot
 whose sense did not run is not counted.  The run stops on the first goldilocks
@@ -116,6 +118,11 @@ def run_live(card: Card, bdf: str, plan: list[dict[str, int]],
         raise SystemExit(
             f"ccr {status.get('ccr')} is not the stock CCR {stock}; reboot the "
             "card or persist the stock CCR before a campaign")
+    if status.get("net") == "direct":
+        raise SystemExit(
+            "direct network: a single dip step outruns the loop and latches "
+            "the controller; run the two-level shape with `pico_vid.py "
+            "glitch --steps -200:<mid>,-50:<dip>` instead")
     validate_plan(plan, stock)
 
     rows: list[dict[str, Any]] = []

@@ -348,7 +348,16 @@ class Card:
 
     def transfer(self, ccrs: list[int],
                  hold_s: float = 1.0) -> list[dict[str, Any]]:
-        """Step through `ccrs`, holding each level, and record its ADC."""
+        """Step through `ccrs`, holding each level, and record its ADC.
+
+        Refused unless `PEX_RST` is held low: on a running card the first
+        level would droop the live rail.
+        """
+        status = self.status()
+        if status.get("rst") != "low":
+            raise CardError(
+                "transfer needs PEX_RST held low (send `p` or `j` first); "
+                "a live rail would droop")
         out: list[dict[str, Any]] = []
         for ccr in ccrs:
             self.set_ccr(ccr)
@@ -456,13 +465,13 @@ def calibrate(card: Card, v0: int, persist: bool = False,
     Default path keeps PEX_RST low: the rail must follow PWMVID while the GPU
     is held in reset.  If the board's VRM stays in boot mode until the GPU
     runs, the servo reports NOT_FOLLOWING; `release_first` then releases reset
-    at the 45 % starting duty (one undervolt boot attempt), servos with the
-    VID path active, and pulses reset so the card reboots at V0.
+    at the 45 % starting duty (near the stock point), servos with the VID path
+    active, and pulses reset so the card reboots at V0.
 
     `p` pulls a running card into reset, so a stored stock slot is refused
     before any command that changes the hardware state is sent.  After `p`
-    the rail must give three readings within two counts: the 45 % duty is the
-    proof that the VID path follows and that the output caps have discharged.
+    the rail must be stable before the servo; the servo's first step is the
+    direction-checked proof that the VID path follows.
     """
     status = card.status()
     if status.get("flash") != "none":
@@ -576,6 +585,8 @@ def main(argv: list[str] | None = None) -> int:
     sub_parser("adc")
     p = sub_parser("set")
     p.add_argument("ccr", type=int)
+    p.add_argument("--allow-released", action="store_true",
+                   help="Pico-only bench: allow `set` with PEX_RST released")
     p = sub_parser("servo")
     p.add_argument("target", type=int)
     sub_parser("hold")
@@ -588,9 +599,10 @@ def main(argv: list[str] | None = None) -> int:
                        help="one step list around the PEX_RST release")
     p.add_argument("--steps", type=parse_steps, required=True,
                    help="comma-separated t_us:ccr, 1..8 steps, e.g. "
-                        "-60:2 or -200:56,-50:31")
+                        "-60:2 or -200:56,-50:31; direct build: no drop over "
+                        "50 CCR between consecutive levels")
     p.add_argument("--post", type=int, default=200,
-                   help="us to hold the restore level after the last step")
+                   help="us the last step's level is held before the restore")
     p = sub_parser("transfer",
                        help="step through CCRs and record the ADC at each")
     p.add_argument("--ccrs", type=parse_ccrs, required=True,
@@ -619,7 +631,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--refine", action="store_true")
     p.add_argument("--release-first", action="store_true",
                    help="servo with PEX_RST released (VRM stays in boot mode "
-                        "while held); one undervolt boot attempt")
+                        "while held); releases at the 45 % start, near the "
+                        "stock point")
     p.add_argument("--settle", type=float, default=30.0)
     p.add_argument("--boot-settle", type=float, default=2.0,
                    help="seconds to let the card boot before the servo on "
@@ -646,6 +659,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "adc":
             _print(card.adc())
         elif args.cmd == "set":
+            status = card.status()
+            if status.get("rst") != "low" and not args.allow_released:
+                print("error: `set` moves the rail; hold PEX_RST first "
+                      "(`p` or `j`), or pass --allow-released on a Pico-only "
+                      "bench", file=sys.stderr)
+                return 1
             _print(card.set_ccr(args.ccr))
         elif args.cmd == "servo":
             _print(card.servo(args.target))
@@ -662,6 +681,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "erase-stock":
             _print(card.erase_stock())
         elif args.cmd == "glitch":
+            status = card.status()
+            if status.get("mode") != "normal":
+                print("note: mode=calib, PEX_RST is not released "
+                      "(rst=held): this is a held-reset trace, not a live "
+                      "shot; finish with `persist` to return to normal",
+                      file=sys.stderr)
             _print(card.glitch(args.steps, args.post))
         elif args.cmd == "transfer":
             _print(card.transfer(args.ccrs, args.hold))

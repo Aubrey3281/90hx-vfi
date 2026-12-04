@@ -43,7 +43,7 @@ class PlanValidationTest(unittest.TestCase):
 
 class FakeCard:
     STATUS = {"mode": "normal", "flash": "valid", "rst": "hz", "stock": 100,
-              "ccr": 100}
+              "ccr": 100, "net": "stock"}
 
     def __init__(self, status=None):
         self.status_values = dict(self.STATUS if status is None else status)
@@ -101,6 +101,15 @@ class LiveLoopTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx:
             campaign.run_live(card, "0000:99:00.0", plan, None)
         self.assertIn("at or above stock", str(ctx.exception))
+        self.assertEqual(card.glitches, [])
+
+    def test_rejects_direct_network_single_step(self):
+        card = FakeCard({"mode": "normal", "flash": "valid", "rst": "hz",
+                         "stock": 100, "ccr": 100, "net": "direct"})
+        plan = campaign.build_grid([6], [-60], [200])
+        with self.assertRaises(SystemExit) as ctx:
+            campaign.run_live(card, "0000:99:00.0", plan, None)
+        self.assertIn("direct network", str(ctx.exception))
         self.assertEqual(card.glitches, [])
 
     def test_link_down_retries_once_then_stops(self):
