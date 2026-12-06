@@ -87,7 +87,7 @@ UNITS = (
      "disable": "LTC_DISABLE", "defective": "LTC_DEFECTIVE",
      "label": "FBP{i}",
      "notes": ["2 lanes per FBP; on the 90HX the FBP3 pair is fuse-only."]},
-    {"name": "L2 slice", "groups": 6, "width": 8,
+    {"name": "l2", "groups": 6, "width": 8,
      "disable": "L2SLICE_FBP{i}_DISABLE", "defective": "L2SLICE_FBP{i}_DEFECTIVE",
      "label": "FBP{i}",
      "notes": ["8 lanes per FBP; the FBP index order is a convention. On the "
@@ -392,7 +392,7 @@ def _bar(unit, scale, color=True):
                    for n, key in zip(seg, ("enabled", "gain", "defective")))
 
 
-CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "L2 slice",
+CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "l2",
                "NVDEC", "NVENC", "DISPLAY", "OFA", "NVJPG", "NVLink")
 
 
@@ -404,9 +404,12 @@ def _sm_unit(report):
             "gain": summary["sm_gain"]}
 
 
-def _row_line(unit, color=True):
-    """Full-width bar; numbers are now / open (good lanes) / die total / gain."""
-    bar = _bar(unit, unit["total"] or 1, color)
+def _row_line(unit, scale, color=True):
+    """Bar length tracks the unit size; numbers are now / open / die / gain."""
+    plain = (BAR_WIDTH if not unit["total"] else
+             max(2, round(unit["total"] / scale * BAR_WIDTH)))
+    bar = _bar(unit, scale, color)
+    pad = " " * (BAR_WIDTH - plain)
     if unit["n_enabled"] is None:
         current = open_ = max_ = gain = "?"
     else:
@@ -414,18 +417,19 @@ def _row_line(unit, color=True):
         open_ = str(unit["max"])
         max_ = str(unit["total"])
         gain = _fmt_signed(unit["gain"])
-    return (f"  {unit['name']:<9}{current:>4}  {bar} "
+    return (f"  {unit['name']:<7}{current:>4}  {bar}{pad} "
             f"{open_:>4} {max_:>4} {gain:>5}")
 
 
 def _header_line():
-    return (f"  {'UNIT':<9}{'NOW':>4}  {'BAR':<{BAR_WIDTH}} "
+    return (f"  {'UNIT':<7}{'NOW':>4}  {'':<{BAR_WIDTH}} "
             f"{'OPEN':>4} {'MAX':>4} {'GAIN':>5}")
 
 
 def _chart_lines(report, color=True):
     rows = [_sm_unit(report)] + [_unit(report, n) for n in CHART_ORDER]
-    return [_row_line(unit, color) for unit in rows]
+    scale = max((u["total"] for u in rows if u["total"]), default=1)
+    return [_row_line(unit, scale, color) for unit in rows]
 
 
 def _legend(color=True):
@@ -554,10 +558,11 @@ def _unit(report, name):
 
 
 def format_sm(report, color=True):
-    """Card line, SM line, blank: one block per card, sorted by slot."""
+    """Card line, header, SM line, blank: one block per card, sorted by slot."""
     unit = _sm_unit(report)
     return (f"{_card_line(report)}\n"
-            f"{_row_line(unit, color)}\n")
+            f"{_header_line()}\n"
+            f"{_row_line(unit, max(unit['total'] or 1, 1), color)}\n")
 
 
 def _slot_key(report):

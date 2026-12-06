@@ -98,7 +98,7 @@ class TotalsTest(unittest.TestCase):
                          [f"FBP{i}" for i in range(6)])
 
     def test_l2_slice_is_fuse_only_partial(self):
-        l2 = _unit(self.report, "L2 slice")
+        l2 = _unit(self.report, "l2")
         self.assertEqual(l2["n_disabled"], 28)
         self.assertEqual(l2["n_enabled"], 20)
 
@@ -167,7 +167,7 @@ class ChartTest(unittest.TestCase):
     def test_header_and_sm_row(self):
         lines = [line for line in self._text().splitlines() if line.startswith("  ")]
         self.assertTrue(lines[0].startswith("  UNIT "))
-        self.assertIn("BAR", lines[0])
+        self.assertNotIn("BAR", lines[0])
         self.assertIn("OPEN", lines[0])
         self.assertLess(lines[0].index("OPEN"), lines[0].index("MAX"))
         self.assertTrue(lines[1].startswith("  SM "))
@@ -186,8 +186,11 @@ class ChartTest(unittest.TestCase):
                     rows[name] = line
                     break
         bar = lambda line: re.search(r"[█▓▒░]+", line).group(0)
-        for name in ("SM", "TPC", "L2 slice", "NVENC", "NVLink"):
-            self.assertEqual(len(bar(rows[name])), cap.BAR_WIDTH)
+        self.assertEqual(len(bar(rows["SM"])), cap.BAR_WIDTH)
+        self.assertEqual(len(bar(rows["l2"])), round(48 / 84 * cap.BAR_WIDTH))
+        self.assertEqual(len(bar(rows["TPC"])), round(42 / 84 * cap.BAR_WIDTH))
+        self.assertEqual(len(bar(rows["NVLink"])),
+                         max(2, round(1 / 84 * cap.BAR_WIDTH)))
         self.assertNotIn("▒", bar(rows["NVJPG"]))
         self.assertNotIn("█", bar(rows["NVLink"]))
 
@@ -295,9 +298,10 @@ class FullTest(unittest.TestCase):
             self.assertEqual(rc, 0)
             lines = buf.getvalue().splitlines()
             self.assertTrue(lines[0].startswith("NVIDIA CMP 90HX"))
-            self.assertTrue(lines[1].startswith("  SM "))
-            self.assertEqual(lines[2], "")
-            self.assertEqual(len(lines), 3)
+            self.assertTrue(lines[1].startswith("  UNIT "))
+            self.assertTrue(lines[2].startswith("  SM "))
+            self.assertEqual(lines[3], "")
+            self.assertEqual(len(lines), 4)
         finally:
             Path(path).unlink()
 

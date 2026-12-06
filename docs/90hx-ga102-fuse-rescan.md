@@ -210,7 +210,7 @@ Register restore in `ff_burn_probe.py`: `FUSECTRL` is written back only when IDL
 arguments it scans every GA102 on the bus and skips other dies. Non-GA102 dumps are refused too
 (PTOP must report 7 GPC x 6 TPC), so a GA104/GA106 card cannot produce a GA102-shaped report.
 It draws, per unit
-(GPC / TPC / PES / ROP / FBP / FBIO / LTC / L2 slice / NVDEC / NVENC / DISPLAY / OFA / NVJPG / NVLink),
+(GPC / TPC / PES / ROP / FBP / FBIO / LTC / L2 / NVDEC / NVENC / DISPLAY / OFA / NVJPG / NVLink),
 a full-width bar over all die lanes (enabled / disabled / defective), under a unit / now / open /
 max / gain header: open is the good lane count (die minus defective), max is every lane the die
 carries, and gain is open minus now. A second table splits the FF band (0x0ED-0x205,
