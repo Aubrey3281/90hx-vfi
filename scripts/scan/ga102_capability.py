@@ -87,7 +87,7 @@ UNITS = (
      "disable": "LTC_DISABLE", "defective": "LTC_DEFECTIVE",
      "label": "FBP{i}",
      "notes": ["2 lanes per FBP; on the 90HX the FBP3 pair is fuse-only."]},
-    {"name": "l2", "groups": 6, "width": 8,
+    {"name": "L2", "groups": 6, "width": 8,
      "disable": "L2SLICE_FBP{i}_DISABLE", "defective": "L2SLICE_FBP{i}_DEFECTIVE",
      "label": "FBP{i}",
      "notes": ["8 lanes per FBP; the FBP index order is a convention. On the "
@@ -392,7 +392,7 @@ def _bar(unit, scale, color=True):
                    for n, key in zip(seg, ("enabled", "gain", "defective")))
 
 
-CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "l2",
+CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "L2",
                "NVDEC", "NVENC", "DISPLAY", "OFA", "NVJPG", "NVLink")
 
 

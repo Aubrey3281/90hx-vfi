@@ -98,7 +98,7 @@ class TotalsTest(unittest.TestCase):
                          [f"FBP{i}" for i in range(6)])
 
     def test_l2_slice_is_fuse_only_partial(self):
-        l2 = _unit(self.report, "l2")
+        l2 = _unit(self.report, "L2")
         self.assertEqual(l2["n_disabled"], 28)
         self.assertEqual(l2["n_enabled"], 20)
 
@@ -187,7 +187,7 @@ class ChartTest(unittest.TestCase):
                     break
         bar = lambda line: re.search(r"[█▓▒░]+", line).group(0)
         self.assertEqual(len(bar(rows["SM"])), cap.BAR_WIDTH)
-        self.assertEqual(len(bar(rows["l2"])), round(48 / 84 * cap.BAR_WIDTH))
+        self.assertEqual(len(bar(rows["L2"])), round(48 / 84 * cap.BAR_WIDTH))
         self.assertEqual(len(bar(rows["TPC"])), round(42 / 84 * cap.BAR_WIDTH))
         self.assertEqual(len(bar(rows["NVLink"])),
                          max(2, round(1 / 84 * cap.BAR_WIDTH)))
