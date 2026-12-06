@@ -164,12 +164,14 @@ class ChartTest(unittest.TestCase):
         line = cap.format_chart(cap.build_report(payload)).splitlines()[0]
         self.assertTrue(line.startswith("NVIDIA GeForce RTX 3090 | 10DE:2204 |"))
 
-    def test_sm_row_sits_above_tpc(self):
+    def test_header_and_sm_row(self):
         lines = [line for line in self._text().splitlines() if line.startswith("  ")]
-        self.assertTrue(lines[0].startswith("  SM "))
-        self.assertTrue(lines[1].startswith("  TPC "))
-        self.assertIn(" 50 ", lines[0])
-        self.assertIn(" 84 ", lines[0])
+        self.assertTrue(lines[0].startswith("  UNIT "))
+        self.assertIn("BAR", lines[0])
+        self.assertTrue(lines[1].startswith("  SM "))
+        self.assertTrue(lines[2].startswith("  TPC "))
+        self.assertIn(" 50 ", lines[1])
+        self.assertIn(" 84 ", lines[1])
 
     def test_bar_lengths_track_unit_size(self):
         import re
@@ -182,13 +184,18 @@ class ChartTest(unittest.TestCase):
                     rows[name] = line
                     break
         bar = lambda line: re.search(r"[█▓▒░]+", line).group(0)
-        self.assertEqual(len(bar(rows["SM"])), cap.BAR_WIDTH)
-        self.assertEqual(len(bar(rows["L2 slice"])),
-                         round(48 / 84 * cap.BAR_WIDTH))
-        self.assertEqual(len(bar(rows["TPC"])),
-                         round(42 / 84 * cap.BAR_WIDTH))
+        for name in ("SM", "TPC", "L2 slice", "NVENC", "NVLink"):
+            self.assertEqual(len(bar(rows[name])), cap.BAR_WIDTH)
         self.assertNotIn("▒", bar(rows["NVJPG"]))
         self.assertNotIn("█", bar(rows["NVLink"]))
+
+    def test_die_total_is_the_max_and_defects_are_red(self):
+        payload = _dump(dict(NAMED_90HX, TPC_GPC0_DEFECTIVE=0x1))
+        text = self._text(cap.build_report(payload))
+        sm = next(line for line in text.splitlines() if line.startswith("  SM "))
+        self.assertIn("84", sm)
+        self.assertIn("▒", sm)
+        self.assertIn(" 50 ", sm)
 
     def test_color_codes_only_when_asked(self):
         self.assertNotIn("\x1b[", self._text())

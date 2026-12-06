@@ -398,29 +398,31 @@ CHART_ORDER = ("TPC", "GPC", "PES", "ROP", "FBP", "FBIO", "LTC", "L2 slice",
 
 def _sm_unit(report):
     summary = report["summary"]
-    return {"name": "SM", "total": summary["sm_max"],
+    die_sm = _unit(report, "TPC")["total"] * 2
+    return {"name": "SM", "total": die_sm,
             "n_enabled": summary["sm_now"], "max": summary["sm_max"],
             "gain": summary["sm_gain"]}
 
 
-def _row_line(unit, scale, color=True):
-    plain = (BAR_WIDTH if not unit["total"] else
-             max(2, round(unit["total"] / scale * BAR_WIDTH)))
-    bar = _bar(unit, scale, color)
-    pad = " " * (BAR_WIDTH - plain)
+def _row_line(unit, color=True):
+    """Full-width bar over every unit on the die; numbers are now / die / gain."""
+    bar = _bar(unit, unit["total"] or 1, color)
     if unit["n_enabled"] is None:
         current, max_, gain = "?", "?", "?"
     else:
         current = str(unit["n_enabled"])
-        max_ = str(unit["max"])
+        max_ = str(unit["total"])
         gain = _fmt_signed(unit["gain"])
-    return f"  {unit['name']:<9}{current:>4}  {bar}{pad} {max_:>4} {gain:>5}"
+    return f"  {unit['name']:<9}{current:>4}  {bar} {max_:>4} {gain:>5}"
+
+
+def _header_line():
+    return f"  {'UNIT':<9}{'NOW':>4}  {'BAR':<{BAR_WIDTH}} {'MAX':>4} {'GAIN':>5}"
 
 
 def _chart_lines(report, color=True):
     rows = [_sm_unit(report)] + [_unit(report, n) for n in CHART_ORDER]
-    scale = max((u["total"] for u in rows if u["total"]), default=1)
-    return [_row_line(unit, scale, color) for unit in rows]
+    return [_row_line(unit, color) for unit in rows]
 
 
 def _legend(color=True):
@@ -478,7 +480,7 @@ def _row_table_lines(report, color=True):
 
 
 def _chart_body(report, color):
-    out = [_card_line(report), ""]
+    out = [_card_line(report), "", _header_line()]
     out.extend(_chart_lines(report, color))
     out.append("")
     out.append(_legend(color))
@@ -551,7 +553,7 @@ def format_sm(report, color=True):
     """Card line, SM line, blank: one block per card, sorted by slot."""
     unit = _sm_unit(report)
     return (f"{_card_line(report)}\n"
-            f"{_row_line(unit, max(unit['total'] or 1, 1), color)}\n")
+            f"{_row_line(unit, color)}\n")
 
 
 def _slot_key(report):
