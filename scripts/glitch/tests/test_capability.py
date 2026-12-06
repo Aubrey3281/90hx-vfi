@@ -168,6 +168,8 @@ class ChartTest(unittest.TestCase):
         lines = [line for line in self._text().splitlines() if line.startswith("  ")]
         self.assertTrue(lines[0].startswith("  UNIT "))
         self.assertIn("BAR", lines[0])
+        self.assertIn("OPEN", lines[0])
+        self.assertLess(lines[0].index("OPEN"), lines[0].index("MAX"))
         self.assertTrue(lines[1].startswith("  SM "))
         self.assertTrue(lines[2].startswith("  TPC "))
         self.assertIn(" 50 ", lines[1])
@@ -189,13 +191,15 @@ class ChartTest(unittest.TestCase):
         self.assertNotIn("▒", bar(rows["NVJPG"]))
         self.assertNotIn("█", bar(rows["NVLink"]))
 
-    def test_die_total_is_the_max_and_defects_are_red(self):
+    def test_open_open_before_die_total_and_defects_are_red(self):
         payload = _dump(dict(NAMED_90HX, TPC_GPC0_DEFECTIVE=0x1))
         text = self._text(cap.build_report(payload))
         sm = next(line for line in text.splitlines() if line.startswith("  SM "))
-        self.assertIn("84", sm)
-        self.assertIn("▒", sm)
         self.assertIn(" 50 ", sm)
+        self.assertIn("82", sm)   # one TPC defect removes two SM from open
+        self.assertIn("84", sm)   # die total still 84
+        self.assertIn("+32", sm)  # gain excludes the defective pair
+        self.assertIn("▒", sm)
 
     def test_color_codes_only_when_asked(self):
         self.assertNotIn("\x1b[", self._text())

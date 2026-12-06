@@ -405,19 +405,22 @@ def _sm_unit(report):
 
 
 def _row_line(unit, color=True):
-    """Full-width bar over every unit on the die; numbers are now / die / gain."""
+    """Full-width bar; numbers are now / open (good lanes) / die total / gain."""
     bar = _bar(unit, unit["total"] or 1, color)
     if unit["n_enabled"] is None:
-        current, max_, gain = "?", "?", "?"
+        current = open_ = max_ = gain = "?"
     else:
         current = str(unit["n_enabled"])
+        open_ = str(unit["max"])
         max_ = str(unit["total"])
         gain = _fmt_signed(unit["gain"])
-    return f"  {unit['name']:<9}{current:>4}  {bar} {max_:>4} {gain:>5}"
+    return (f"  {unit['name']:<9}{current:>4}  {bar} "
+            f"{open_:>4} {max_:>4} {gain:>5}")
 
 
 def _header_line():
-    return f"  {'UNIT':<9}{'NOW':>4}  {'BAR':<{BAR_WIDTH}} {'MAX':>4} {'GAIN':>5}"
+    return (f"  {'UNIT':<9}{'NOW':>4}  {'BAR':<{BAR_WIDTH}} "
+            f"{'OPEN':>4} {'MAX':>4} {'GAIN':>5}")
 
 
 def _chart_lines(report, color=True):
@@ -528,7 +531,8 @@ def format_full(report, source=None, color=True):
         out.append(f"  enabled   : {_lane_text(unit, 'enabled')}")
         max_text = _fmt(unit["max"]) + ("" if unit["max"] is None else
                                         f"  (gain {_fmt_signed(unit['gain'])})")
-        out.append(f"  fuse-max  : {max_text}")
+        out.append(f"  open      : {max_text}")
+        out.append(f"  die       : {_fmt(unit['total'])}")
         out.append(textwrap.fill(
             "regs      : " + "  ".join(f"{k}={_hex(v)}" for k, v in unit["raw"].items()),
             width=100, subsequent_indent="              "))
